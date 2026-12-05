@@ -155,19 +155,30 @@ function nextUp(team, run, rand) {
   return pool.length ? pool[Math.floor(rand() * pool.length)] : null;
 }
 
+// Time on the party clock (the one timer the Timer tab controls), so a pause counts.
+function clockMs(s, now) {
+  const t = s.timer;
+  if (t) return Math.max(0, (t.pausedAt || now) - t.startAt);
+  return s.game ? now - s.game.startAt : 0;
+}
+function pauseClock(s, now) {
+  if (s.timer && !s.timer.pausedAt) s.timer.pausedAt = now;
+}
+
 function finishTeam(s, tm, now) {
   const g = s.game;
   const run = g.teams[tm.id];
   if (!run || run.finishedAt) return;
   run.finishedAt = now;
+  run.ms = clockMs(s, now);
   run.up = null;
   const place = Object.values(g.teams).filter((r) => r.place).length + 1;
   run.place = place;
   const e = s.events.find((x) => x.id === g.eid);
   let pts = 0;
   if (e) pts = setPlace(s, e, tm, place);
-  feed(s, tm.name + " finished " + ordinal(place) + " in " + mmss(now - g.startAt) + (pts ? " (+" + pts + ")" : ""));
-  if (s.teams.every((t) => !g.teams[t.id] || g.teams[t.id].finishedAt)) g.endAt = now;
+  feed(s, tm.name + " finished " + ordinal(place) + " in " + mmss(run.ms) + (pts ? " (+" + pts + ")" : ""));
+  if (s.teams.every((t) => !g.teams[t.id] || g.teams[t.id].finishedAt)) { g.endAt = now; pauseClock(s, now); }
 }
 
 export function apply(prev, op, rand = Math.random) {
@@ -538,6 +549,8 @@ export function apply(prev, op, rand = Math.random) {
         teams[tm.id] = run;
       }
       s.game = { id: (prev.game ? prev.game.id || 0 : 0) + 1, eid: e.id, relay, startAt: now, endAt: null, teams };
+      // The game runs on the party timer: a stopwatch from now. The Timer tab can pause it or swap in a countdown.
+      s.timer = { id: (s.timer ? s.timer.id : 0) + 1, seconds: 0, startAt: now, pausedAt: null, label: e.name };
       e.scores = {};
       e.places = {};
       s.tv = "board";
@@ -572,10 +585,11 @@ export function apply(prev, op, rand = Math.random) {
     }
 
     case "gameEnd":
-      if (s.game && s.game.startAt && !s.game.endAt) s.game.endAt = Date.now();
+      if (s.game && s.game.startAt && !s.game.endAt) { s.game.endAt = Date.now(); pauseClock(s, s.game.endAt); }
       break;
 
     case "gameReset":
+      if (s.game && s.game.startAt) s.timer = null;
       s.game = null;
       break;
 

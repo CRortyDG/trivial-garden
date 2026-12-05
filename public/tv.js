@@ -149,7 +149,7 @@ function renderGame(cur) {
     const run = g && g.teams[t.id];
     const head = `<h3>${esc(t.name)}</h3>`;
     if (run && run.finishedAt) {
-      return `<div class="g-team fin c-${esc(t.color)}">${head}<div class="g-place m${run.place <= 3 ? run.place : 0}">${ordinal(run.place)}</div><div class="g-lbl">${fmtTime((run.finishedAt - g.startAt) / 1000, true)}</div></div>`;
+      return `<div class="g-team fin c-${esc(t.color)}">${head}<div class="g-place m${run.place <= 3 ? run.place : 0}">${ordinal(run.place)}</div><div class="g-lbl">${fmtTime(runSecs(run, g), true)}</div></div>`;
     }
     if (relay && run && run.up) {
       const changed = lastUp[t.id] !== undefined && lastUp[t.id] !== run.up;
@@ -166,17 +166,25 @@ function renderGame(cur) {
     : `<div class="g-teams g-noteams" id="gteams"><div class="g-team"><h3>Teams get drafted first</h3><div class="g-who">Join with code <b class="code">${CODE}</b> at ${esc(location.host)}</div>${S.players.length ? `<div class="g-who">${S.players.length} here: ${esc(S.players.map((p) => p.name).join(" · "))}</div>` : ""}</div></div>`;
   stage.innerHTML = `
     <div class="g-top"><div class="grow"><div class="kicker">${!g ? "Up next" : g.endAt ? "Finished" : "Now playing"}</div><h2 class="g-name">${esc(cur.name)}</h2><p class="g-status">${status}</p></div>
-      <div class="g-clock${g ? (g.endAt ? " stopped" : "") : " idle"}" id="gclock">0:00</div></div>
+      <div class="g-clock" id="gclock"><span class="tl"></span><span class="tnum">0:00</span></div></div>
     ${teamsHTML}
     <div class="g-standings">${rows.map((r) => `<span class="c-${esc(r.team.color)}"><i class="dot"></i>${rows.some((x) => x.total) ? ordinal(r.rank) : "–"} ${esc(r.team.name)} <b>${r.total}</b></span>`).join("")}</div>`;
   $("#gteams").style.gridTemplateColumns = `repeat(${Math.max(1, S.teams.length)}, 1fr)`;
   tickGame();
 }
+const runSecs = (run, g) => (run.ms != null ? run.ms : run.finishedAt - g.startAt) / 1000;
+// The game screen's big clock is the party timer (the Timer tab drives it).
 function tickGame() {
   const el = document.getElementById("gclock");
   if (!el || !S) return;
-  const g = S.game && S.game.eid === S.current ? S.game : null;
-  el.textContent = g && g.startAt ? fmtTime(((g.endAt || clock.now()) - g.startAt) / 1000, true) : "0:00";
+  const t = S.timer;
+  if (!t) { el.className = "g-clock idle"; el.querySelector(".tl").textContent = ""; el.querySelector(".tnum").textContent = "0:00"; return; }
+  const v = timerValue(t);
+  const down = t.seconds > 0;
+  const done = down && v <= 0;
+  el.className = "g-clock" + (done ? " done" : down && v <= 10 ? " low" : "") + (t.pausedAt ? " stopped" : "");
+  el.querySelector(".tl").textContent = t.pausedAt ? "Paused" : done ? "" : down ? "Time left" : "";
+  el.querySelector(".tnum").textContent = done ? "TIME!" : fmtTime(v, !down);
 }
 
 function renderDraft() {
@@ -357,6 +365,7 @@ function renderTimer() {
     // Only buzz for a timer that ran out just now, not one that ended before this screen loaded.
     if (Date.now() - (t.startAt + t.seconds * 1000) < 5000) buzzer();
   }
+  if ($("#stage").className === "tv-game") { if (box.innerHTML) box.innerHTML = ""; return; }
   if (!box.firstChild) box.innerHTML = `<div class="tv-timer"><span class="tl"></span><span class="tnum"></span></div>`;
   const el = box.firstChild;
   el.className = "tv-timer" + (done ? " done" : down && v <= 10 ? " low" : "") + (t.pausedAt ? " paused" : "");

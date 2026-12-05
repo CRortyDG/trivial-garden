@@ -171,3 +171,15 @@ test("plain event: teams finish in order, game ends when all are done", () => {
   assert.ok(s.game.endAt);
   assert.deepEqual(s.teams.map((t) => s.events[2].scores[t.id]), [5, 3, 2, 1]);
 });
+
+test("game runs on the party timer: start makes a stopwatch, ending pauses it", () => {
+  let s = party();
+  s = apply(s, { type: "current", eid: "e3" }, rand);
+  s = apply(s, { type: "gameStart" }, rand);
+  assert.equal(s.timer.seconds, 0);
+  assert.equal(s.timer.pausedAt, null);
+  s = apply(s, { type: "gameEnd" }, rand);
+  assert.ok(s.timer.pausedAt);
+  s = apply(s, { type: "gameReset" }, rand);
+  assert.equal(s.timer, null);
+});

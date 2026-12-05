@@ -120,19 +120,20 @@ function gameControls(cur) {
   }
   const rows = S.teams.map((t) => {
     const run = g.teams[t.id];
-    if (run && run.finishedAt) return `<div class="turn-row c-${esc(t.color)}"><div>${teamLabel(t)}</div><div class="up">🏁 ${ordinal(run.place)} · ${fmtTime((run.finishedAt - g.startAt) / 1000, true)}</div></div>`;
+    if (run && run.finishedAt) return `<div class="turn-row c-${esc(t.color)}"><div>${teamLabel(t)}</div><div class="up">🏁 ${ordinal(run.place)} · ${fmtTime((run.ms != null ? run.ms : run.finishedAt - g.startAt) / 1000, true)}</div></div>`;
     if (g.endAt) return `<div class="turn-row c-${esc(t.color)}"><div>${teamLabel(t)}</div><div class="muted">didn't finish</div></div>`;
     if (g.relay && run && run.up) return `<div class="turn-row c-${esc(t.color)}"><div>${teamLabel(t)}<div class="up">Up: ${esc(playerName(S, run.up))} <span class="muted">(${run.done.length + 1}/${run.turns})</span></div></div><button class="btn btn-sm" data-act="gturn" data-tid="${t.id}" data-up="${esc(run.up)}">✓ Done</button></div>`;
     return `<div class="turn-row c-${esc(t.color)}"><div>${teamLabel(t)}</div><button class="btn btn-sm" data-act="gfinish" data-tid="${t.id}">🏁 Finished</button></div>`;
   }).join("");
   return `<div class="row"><div class="grow kicker">${g.endAt ? "Game over" : "Game on"}</div><div class="phone-clock" id="hclock"></div></div>${rows}
-    <div class="row wrap">${g.endAt ? "" : `<button class="btn btn-sm grow" data-act="gend">■ Stop clock</button>`}<button class="btn btn-sm grow" data-act="greset">↺ Reset game</button></div>`;
+    <div class="row wrap">${S.timer ? `<button class="btn btn-sm grow" data-act="gpause">${S.timer.pausedAt ? "▶ Resume clock" : "⏸ Pause clock"}</button>` : ""}${g.endAt ? "" : `<button class="btn btn-sm grow" data-act="gend">■ End game</button>`}<button class="btn btn-sm grow" data-act="greset">↺ Reset</button></div>
+    <p class="muted m0">The clock is the TV timer: the Timer tab can pause it or switch to a countdown.</p>`;
 }
 function tickHostClock() {
   const el = document.getElementById("hclock");
   if (!el || !S) return;
-  const g = S.game && S.game.eid === S.current ? S.game : null;
-  el.textContent = g && g.startAt ? fmtTime(((g.endAt || clock.now()) - g.startAt) / 1000, true) : "";
+  const t = S.timer;
+  el.textContent = t ? fmtTime(timerValue(t), !t.seconds) : "";
 }
 setInterval(tickHostClock, 500);
 
@@ -345,6 +346,7 @@ document.addEventListener("click", async (e) => {
     if (ev && ev.done) await op("eventDone", { eid, done: false });
     op("current", { eid });
   } else if (act === "gstart") op("gameStart");
+  else if (act === "gpause") { if (S.timer) op("timer", { action: S.timer.pausedAt ? "resume" : "pause" }); }
   else if (act === "gturn") op("turnDone", { tid, expect: b.dataset.up });
   else if (act === "gfinish") op("teamFinish", { tid });
   else if (act === "gend") op("gameEnd");
