@@ -1,4 +1,4 @@
-import { $, esc, partyId, follow, dieHTML, toast, clock, fmtTime } from "/common.js";
+import { $, esc, partyId, follow, toast, clock, fmtTime } from "/common.js";
 import { standings, teamOf, playerName, ordinal } from "/shared.js";
 
 const id = partyId();
@@ -183,22 +183,3 @@ feedRef = follow(id, (s) => {
     ? `<div class="card stack"><h2>🎁 Gift pick order</h2><ol class="order-list">${S.order.map((o) => `<li>${esc(playerName(S, o.pid))}</li>`).join("")}</ol></div>`
     : "";
 }, 2000);
-
-// Local dice: nothing is sent anywhere.
-const pocket = $("#pocket");
-function show(faces, rolling) {
-  const doubles = !rolling && faces.length > 1 && faces.every((f) => f === faces[0]);
-  pocket.innerHTML = faces.map((f) => dieHTML(f, 6, rolling ? "rolling" : doubles ? "doubles" : "")).join("") + (doubles ? `<div class="dice-result">Doubles!</div>` : "");
-  if (doubles && navigator.vibrate) navigator.vibrate([80, 40, 80]);
-}
-show([5, 2], false);
-$("#proll").addEventListener("click", () => {
-  const n = Number($("#pcount").value);
-  let t = 0;
-  const iv = setInterval(() => {
-    t++;
-    const faces = Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 6));
-    if (t < 6) show(faces, true);
-    else { clearInterval(iv); show(faces, false); }
-  }, 70);
-});

@@ -57,7 +57,7 @@ function render() {
   const cur = S.events.find((e) => e.id === S.current);
   if (mode === "draft" && S.teams.length) renderDraft();
   else if (mode === "final" && S.teams.length) renderFinal();
-  else if (cur && S.teams.length) renderGame(cur);
+  else if (cur) renderGame(cur);
   else renderBoard();
   renderFeed();
   renderVote();
@@ -161,12 +161,15 @@ function renderGame(cur) {
     const pts = Number(cur.scores[t.id]) || 0;
     return `<div class="g-team c-${esc(t.color)}">${head}<div class="g-who">${esc(t.players.map((p) => playerName(S, p)).join(" · "))}</div>${pts ? `<div class="g-up">${pts} pts</div>` : ""}</div>`;
   };
+  const teamsHTML = S.teams.length
+    ? `<div class="g-teams" id="gteams">${S.teams.map(card).join("")}</div>`
+    : `<div class="g-teams g-noteams" id="gteams"><div class="g-team"><h3>Teams get drafted first</h3><div class="g-who">Join with code <b class="code">${CODE}</b> at ${esc(location.host)}</div>${S.players.length ? `<div class="g-who">${S.players.length} here: ${esc(S.players.map((p) => p.name).join(" · "))}</div>` : ""}</div></div>`;
   stage.innerHTML = `
     <div class="g-top"><div class="grow"><div class="kicker">${!g ? "Up next" : g.endAt ? "Finished" : "Now playing"}</div><h2 class="g-name">${esc(cur.name)}</h2><p class="g-status">${status}</p></div>
       <div class="g-clock${g ? (g.endAt ? " stopped" : "") : " idle"}" id="gclock">0:00</div></div>
-    <div class="g-teams" id="gteams">${S.teams.map(card).join("")}</div>
+    ${teamsHTML}
     <div class="g-standings">${rows.map((r) => `<span class="c-${esc(r.team.color)}"><i class="dot"></i>${rows.some((x) => x.total) ? ordinal(r.rank) : "–"} ${esc(r.team.name)} <b>${r.total}</b></span>`).join("")}</div>`;
-  $("#gteams").style.gridTemplateColumns = `repeat(${S.teams.length}, 1fr)`;
+  $("#gteams").style.gridTemplateColumns = `repeat(${Math.max(1, S.teams.length)}, 1fr)`;
   tickGame();
 }
 function tickGame() {
