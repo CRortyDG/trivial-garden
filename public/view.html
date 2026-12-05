@@ -7,13 +7,24 @@
 <meta name="theme-color" content="#fbf5e6">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/icon.svg">
-<link rel="stylesheet" href="/style.css?v=3">
+<link rel="stylesheet" href="/style.css?v=4">
 </head>
 <body>
 <main class="view stack">
   <div class="kicker">Live standings</div>
   <h1 id="title">Loading…</h1>
   <div id="now"></div>
+  <form id="vote" class="card stack hidden">
+    <h2>🧶 Vote: ugliest sweater</h2>
+    <label for="v-as"><b>Who are you?</b></label>
+    <select id="v-as" class="input"></select>
+    <label for="v-1"><b>🥇 Ugliest</b> (3 points)</label><select id="v-1" class="input"></select>
+    <label for="v-2"><b>🥈 Second</b> (2 points)</label><select id="v-2" class="input"></select>
+    <label for="v-3"><b>🥉 Third</b> (1 point)</label><select id="v-3" class="input"></select>
+    <button class="btn btn-red btn-big" type="submit">Send my vote</button>
+    <p id="v-done" class="muted m0"></p>
+  </form>
+  <div id="vote-results"></div>
   <div id="standings"></div>
   <div id="sweater"></div>
   <div id="final"></div>
@@ -27,6 +38,6 @@
     </div>
   </div>
 </main>
-<script type="module" src="/view.js?v=3"></script>
+<script type="module" src="/view.js?v=4"></script>
 </body>
 </html>

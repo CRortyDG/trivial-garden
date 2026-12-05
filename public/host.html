@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#fbf5e6">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/icon.svg">
-<link rel="stylesheet" href="/style.css?v=3">
+<link rel="stylesheet" href="/style.css?v=4">
 </head>
 <body>
 <div class="host">
@@ -127,6 +127,8 @@
     <section data-tab="finale" class="stack hidden">
       <div class="card stack">
         <h2>🧶 Ugliest Sweater</h2>
+        <div id="vote-ctl" class="stack"></div>
+        <div class="kicker">Or pick the winner yourself</div>
         <select id="sweater-pid" class="input"></select>
         <div class="row"><label for="sweater-pts" class="grow">Bonus points for their team</label><input id="sweater-pts" class="input w-num" type="number" inputmode="numeric" value="5" min="0" max="999"></div>
         <div class="row"><button id="sweater-go" class="btn btn-gold grow" type="button">Crown them</button><button id="sweater-clear" class="btn" type="button">Clear</button></div>
@@ -173,6 +175,6 @@
   <button type="button" role="tab" data-tab="fate"><span>⏱</span>Timer</button>
   <button type="button" role="tab" data-tab="finale"><span>🏅</span>Finale</button>
 </nav>
-<script type="module" src="/host.js?v=3"></script>
+<script type="module" src="/host.js?v=4"></script>
 </body>
 </html>

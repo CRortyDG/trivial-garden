@@ -56,6 +56,7 @@ function render() {
   else if (mode === "final" && S.teams.length) renderFinal();
   else renderBoard();
   renderFeed();
+  renderVote();
   renderTrivia();
   renderTimer();
   renderOverlay();
@@ -220,6 +221,29 @@ function renderOverlay() {
     }, 130);
   }
   overlayTimer = setTimeout(() => { ov.innerHTML = ""; }, 14000);
+}
+
+function renderVote() {
+  const box = $("#vote");
+  const v = S.vote;
+  let key = "";
+  if (v && v.open) key = `open:${v.count}:${S.players.length}:${!!qr}`;
+  else if (v && v.shown && v.results) key = "res:" + JSON.stringify(v.results.slice(0, 3));
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  if (!key) { box.innerHTML = ""; return; }
+  if (v.open) {
+    box.innerHTML = `<div class="tv-trivia"><div class="qcard vote-card">
+      <div class="qnum">🧶 Ugly sweater vote</div>
+      <div class="vote-grid"><div class="qr-big">${qr}</div>
+      <div><div class="qtext">Scan &amp; rank your top 3 sweaters</div>
+      <div class="vote-count"><b>${v.count}</b> of ${S.players.length} voted</div>
+      <p class="muted">No voting for yourself.</p></div></div></div></div>`;
+    return;
+  }
+  const top = v.results.slice(0, 3);
+  const spot = (r, p) => r ? `<div class="spot p${p}"><div class="medal">${["", "1st", "2nd", "3rd"][p]}</div><div class="tn">${esc(playerName(S, r.pid))}</div><div class="who">${r.points} points</div><div class="block"></div></div>` : `<div></div>`;
+  box.innerHTML = `<div class="tv-trivia solid"><div class="vote-res"><h2>🧶 Ugliest Sweater</h2><div class="podium">${spot(top[1], 2)}${spot(top[0], 1)}${spot(top[2], 3)}</div></div></div>`;
 }
 
 function renderTrivia() {

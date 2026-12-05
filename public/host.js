@@ -234,7 +234,29 @@ function renderTimer() {
 }
 setInterval(renderTimer, 250);
 
+function renderVote() {
+  const v = S.vote;
+  const box = $("#vote-ctl");
+  if (!v) {
+    box.innerHTML = `<p class="muted m0">Guests rank their top 3 sweaters on their phones (3, 2 and 1 points, no voting for yourself).</p><button class="btn btn-gold" data-act="vopen">Open phone voting</button>`;
+    return;
+  }
+  if (v.open) {
+    box.innerHTML = `<div class="answer-peek"><b>Voting is open.</b> ${v.count} of ${S.players.length} voted. The TV shows the QR code.</div><button class="btn btn-red" data-act="vclose">Close voting</button>`;
+    return;
+  }
+  const rows = (v.results || []).slice(0, 5).map((r, i) => `<li><b>${esc(playerName(S, r.pid))}</b> · ${r.points} pts${r.firsts ? ` · ${r.firsts}× first` : ""}</li>`).join("");
+  const top = v.results && v.results[0];
+  box.innerHTML = `<div class="answer-peek"><b>Voting closed</b> · ${v.count} votes<ol class="m0">${rows || "<li>No votes</li>"}</ol></div>
+    <div class="row wrap">
+      <button class="btn grow ${v.shown ? "" : "btn-gold"}" data-act="vshow" data-shown="${v.shown ? 0 : 1}">${v.shown ? "Hide results from TV" : "Show results on TV"}</button>
+      ${top ? `<button class="btn btn-go grow" data-act="vcrown" data-pid="${top.pid}">Crown ${esc(playerName(S, top.pid))}</button>` : ""}
+    </div>
+    <button class="btn btn-sm" data-act="vreset">Start a new vote</button>`;
+}
+
 function renderFinale() {
+  renderVote();
   const sel = $("#sweater-pid");
   const keep = sel.value || (S.sweater && S.sweater.pid) || "";
   sel.innerHTML = `<option value="">Pick the winner…</option>` + S.players.map((p) => `<option value="${p.id}">${esc(p.name)}${teamOf(S, p.id) ? " · " + esc(teamOf(S, p.id).name) : ""}</option>`).join("");
@@ -291,6 +313,11 @@ document.addEventListener("click", async (e) => {
     if (name && name.trim()) op("renameTeam", { tid, name });
   } else if (act === "color") op("teamColor", { tid, color: b.dataset.color });
   else if (act === "rmteam") op("removeTeam", { tid });
+  else if (act === "vopen") op("voteOpen");
+  else if (act === "vclose") { if (confirm("Close the voting?")) op("voteClose"); }
+  else if (act === "vshow") op("voteShow", { shown: b.dataset.shown === "1" });
+  else if (act === "vcrown") { $("#sweater-pid").value = b.dataset.pid; op("sweater", { pid: b.dataset.pid, points: Number($("#sweater-pts").value) || 0 }); }
+  else if (act === "vreset") { if (confirm("Throw out these votes and start over?")) op("voteReset"); }
   else if (act === "tshow") op("triviaShow", { qid: b.dataset.qid });
   else if (act === "treveal") op("triviaReveal");
   else if (act === "thide") op("triviaHide");

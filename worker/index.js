@@ -76,7 +76,7 @@ export default {
       return json({ id, key });
     }
 
-    m = path.match(/^\/api\/p\/([^/]+)\/(state|op|check)$/);
+    m = path.match(/^\/api\/p\/([^/]+)\/(state|op|check|vote)$/);
     if (m) {
       if (!ID_RE.test(m[1])) return json({ error: "No such party" }, 404);
       if (m[2] !== "state" && (await limited(env, request, "OP_LIMIT"))) return json({ error: "Slow down a little." }, 429);

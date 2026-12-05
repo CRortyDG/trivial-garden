@@ -254,3 +254,14 @@ textarea.input { min-height: 90px; resize: vertical; }
 .tv-trivia .qans { margin-top: 4vh; display: inline-block; background: var(--gold); border: .3vw solid var(--ink); border-radius: 1.2vw; padding: 1.5vh 3vw; font-family: var(--serif); font-weight: 900; font-size: 3.6vw; animation: pop .6s cubic-bezier(.3, 1.6, .5, 1) both; }
 .team-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .team-btns .btn { justify-content: flex-start; text-align: left; }
+
+.vote-grid { display: grid; grid-template-columns: auto 1fr; gap: 3vw; align-items: center; text-align: left; margin-top: 2vh; }
+.vote-grid .qr-big svg { width: 24vw; height: 24vw; margin: 0; }
+.vote-count { font-family: var(--serif); font-weight: 900; font-size: 3vw; margin-top: 3vh; }
+.vote-count b { color: var(--berry); font-size: 5vw; }
+.vote-card .muted { font-size: 1.6vw; }
+.vote-res { width: 70vw; }
+.vote-res h2 { text-align: center; color: var(--gold); font-size: 5vw; margin-bottom: 4vh; }
+.vote-res .podium .tn { color: var(--paper); font-size: 3vw; }
+.vote-res .podium .block { border-top-color: var(--gold); }
+.tv-trivia.solid { background: radial-gradient(ellipse at top, var(--pine) 0%, var(--pine-deep) 55%, var(--night) 100%); }

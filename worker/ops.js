@@ -364,6 +364,41 @@ export function apply(prev, op, rand = Math.random) {
       s.trivia.showing = null;
       break;
 
+    case "voteOpen":
+      s.vote = { open: true, count: 0, results: null, shown: false, round: ((s.vote && s.vote.round) || 0) + 1 };
+      feed(s, "Ugly sweater voting is open!");
+      break;
+
+    case "voteClose": {
+      // op._votes is filled in by the Party object from storage, never by the client.
+      if (!s.vote) fail("Voting hasn't started");
+      const tally = {};
+      const firsts = {};
+      for (const v of Object.values(op._votes || {})) {
+        (v.picks || []).forEach((pid, i) => {
+          if (!s.players.some((p) => p.id === pid)) return;
+          tally[pid] = (tally[pid] || 0) + (3 - i);
+          if (i === 0) firsts[pid] = (firsts[pid] || 0) + 1;
+        });
+      }
+      s.vote.open = false;
+      s.vote.results = Object.keys(tally)
+        .map((pid) => ({ pid, points: tally[pid], firsts: firsts[pid] || 0 }))
+        .sort((a, b) => b.points - a.points || b.firsts - a.firsts)
+        .slice(0, 10);
+      break;
+    }
+
+    case "voteShow":
+      if (!s.vote || !s.vote.results) fail("Close the voting first");
+      s.vote.shown = !!op.shown;
+      if (s.vote.shown) feed(s, "The ugly sweater results are in…");
+      break;
+
+    case "voteReset":
+      s.vote = null;
+      break;
+
     case "clearDice":
       s.dice = null;
       break;
