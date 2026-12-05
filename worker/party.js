@@ -4,7 +4,7 @@ import { DurableObject } from "cloudflare:workers";
 import { apply, blankState } from "./ops.js";
 
 const json = (data, status = 200) =>
-  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store", "x-now": String(Date.now()) } });
 
 async function sha256(s) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -47,7 +47,7 @@ export class Party extends DurableObject {
 
     if (what === "state") {
       const since = Number(url.searchParams.get("rev"));
-      if (url.searchParams.has("rev") && since === this.state.rev) return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+      if (url.searchParams.has("rev") && since === this.state.rev) return new Response(null, { status: 204, headers: { "cache-control": "no-store", "x-now": String(Date.now()) } });
       return json(this.state);
     }
 

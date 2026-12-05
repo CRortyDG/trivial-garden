@@ -22,8 +22,36 @@ export function blankState(title) {
     order: null,
     tiebreak: null,
     feed: [],
+    timer: null,
+    trivia: { questions: [], showing: null },
   };
 }
+
+// A starter pack the host can load with one tap (then edit or delete).
+export const TRIVIA_PACK = [
+  ["Madison sits on an isthmus between which two lakes?", "Mendota and Monona"],
+  ["What's the name of the gold statue on top of the State Capitol dome?", "\"Wisconsin\""],
+  ["Which state grows the most cranberries?", "Wisconsin"],
+  ["A Tom & Jerry batter is mostly made of which two things?", "Eggs and sugar"],
+  ["In Home Alone, where is the McCallister family flying to?", "Paris"],
+  ["What town does the Grinch steal Christmas from?", "Whoville"],
+  ["Counting Marley, how many ghosts visit Scrooge?", "Four"],
+  ["Who wrote A Christmas Carol?", "Charles Dickens"],
+  ["In A Christmas Story, what does Ralphie want for Christmas?", "A Red Ryder BB gun"],
+  ["In Elf, what are the four main food groups?", "Candy, candy canes, candy corn and syrup"],
+  ["What's the name of the building in Die Hard?", "Nakatomi Plaza"],
+  ["What is the best-selling single of all time?", "White Christmas (Bing Crosby)"],
+  ["What year did All I Want for Christmas Is You come out?", "1994"],
+  ["On the 8th day of Christmas, what did my true love give to me?", "Eight maids a-milking"],
+  ["Add up every gift in The Twelve Days of Christmas. How many?", "364"],
+  ["What is Rudolph's dad's name?", "Donner"],
+  ["What's Frosty the Snowman's nose made of?", "A button"],
+  ["How many nights does Hanukkah last?", "Eight"],
+  ["How many days does Kwanzaa last?", "Seven"],
+  ["How many points (or sides) does a snowflake have?", "Six"],
+  ["Which country gave us the modern Christmas tree tradition?", "Germany"],
+  ["What colour is the Grinch?", "Green"],
+];
 
 const MAX_PLAYERS = 60;
 const MAX_TEAMS = 10;
@@ -73,6 +101,7 @@ function makeTeam(s, rand) {
 
 export function apply(prev, op, rand = Math.random) {
   const s = structuredClone(prev);
+  s.trivia = s.trivia || { questions: [], showing: null };
   const t = op && op.type;
   switch (t) {
     case "title":
@@ -170,7 +199,7 @@ export function apply(prev, op, rand = Math.random) {
       const name = clean(op.name, 40) || fail("Give the event a name");
       const e = { id: newId(s, "e"), name, scores: {}, done: false };
       s.events.push(e);
-      if (op.makeCurrent !== false) s.current = e.id;
+      if (op.makeCurrent !== false) { s.current = e.id; s.tv = "board"; feed(s, "Up next: " + e.name); }
       break;
     }
 
@@ -287,6 +316,53 @@ export function apply(prev, op, rand = Math.random) {
       s.dice = { id: (s.dice ? s.dice.id : 0) + 1, kind: "pick", pool, result, label: clean(op.label, 40), at: Date.now() };
       break;
     }
+
+    case "timer": {
+      // start (countdown if seconds > 0, else stopwatch), pause, resume, clear.
+      const now = Date.now();
+      const t = s.timer;
+      if (op.action === "start") {
+        const seconds = int(op.seconds ?? 0, 0, 3600);
+        s.timer = { id: (t ? t.id : 0) + 1, seconds, startAt: now, pausedAt: null, label: clean(op.label, 40) };
+      } else if (op.action === "pause" && t && !t.pausedAt) t.pausedAt = now;
+      else if (op.action === "resume" && t && t.pausedAt) { t.startAt += now - t.pausedAt; t.pausedAt = null; }
+      else if (op.action === "clear") s.timer = null;
+      break;
+    }
+
+    case "triviaAdd": {
+      const q = clean(op.q, 200) || fail("Type a question");
+      if (s.trivia.questions.length >= 200) fail("That's plenty of questions");
+      s.trivia.questions.push({ id: newId(s, "q"), q, a: clean(op.a, 120) });
+      break;
+    }
+
+    case "triviaPack": {
+      const have = new Set(s.trivia.questions.map((x) => x.q));
+      for (const [q, a] of TRIVIA_PACK) if (!have.has(q)) s.trivia.questions.push({ id: newId(s, "q"), q, a });
+      break;
+    }
+
+    case "triviaRemove":
+      s.trivia.questions = s.trivia.questions.filter((x) => x.id !== op.qid);
+      if (s.trivia.showing && s.trivia.showing.qid === op.qid) s.trivia.showing = null;
+      break;
+
+    case "triviaShow": {
+      const q = s.trivia.questions.find((x) => x.id === op.qid) || fail("No such question");
+      q.used = true;
+      const n = s.trivia.questions.indexOf(q) + 1;
+      s.trivia.showing = { qid: q.id, n, revealed: false };
+      break;
+    }
+
+    case "triviaReveal":
+      if (s.trivia.showing) s.trivia.showing.revealed = true;
+      break;
+
+    case "triviaHide":
+      s.trivia.showing = null;
+      break;
 
     case "clearDice":
       s.dice = null;

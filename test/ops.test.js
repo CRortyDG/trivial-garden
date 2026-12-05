@@ -82,3 +82,22 @@ test("showing medals settles any tie first", () => {
   const rows = standings(s);
   assert.deepEqual(rows.map((r) => r.rank), [1, 2, 3, 4]);
 });
+
+test("timer and trivia", () => {
+  let s = party();
+  s = apply(s, { type: "timer", action: "start", seconds: 60 }, rand);
+  assert.equal(s.timer.seconds, 60);
+  s = apply(s, { type: "timer", action: "pause" }, rand);
+  assert.ok(s.timer.pausedAt);
+  s = apply(s, { type: "timer", action: "resume" }, rand);
+  assert.equal(s.timer.pausedAt, null);
+  s = apply(s, { type: "triviaPack" }, rand);
+  const n = s.trivia.questions.length;
+  s = apply(s, { type: "triviaPack" }, rand);
+  assert.equal(s.trivia.questions.length, n);
+  s = apply(s, { type: "triviaShow", qid: s.trivia.questions[2].id }, rand);
+  assert.equal(s.trivia.showing.n, 3);
+  s = apply(s, { type: "triviaReveal" }, rand);
+  assert.ok(s.trivia.showing.revealed);
+  assert.throws(() => apply(s, { type: "triviaAdd", q: "  " }, rand));
+});

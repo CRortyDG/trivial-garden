@@ -11,6 +11,9 @@ follow(id, (S) => {
   $("#now").innerHTML = S.announce
     ? `<div class="card"><span class="tag">Announcement</span> <b>${esc(S.announce.text)}</b></div>`
     : cur ? `<div class="card"><span class="tag tag-red">Now playing</span> <b>${esc(cur.name)}</b></div>` : "";
+  const sh = S.trivia && S.trivia.showing;
+  const q = sh && S.trivia.questions.find((x) => x.id === sh.qid);
+  if (q) $("#now").innerHTML += `<div class="card stack"><span class="tag tag-red">Trivia · question ${sh.n}</span><h2>${esc(q.q)}</h2>${sh.revealed ? `<div class="answer-peek"><b>Answer:</b> ${esc(q.a)}</div>` : ""}</div>`;
   const rows = standings(S);
   $("#standings").innerHTML = rows.length
     ? rows.map((r) => `<div class="stand-row c-${esc(r.team.color)}"><div class="rk">${ordinal(r.rank)}</div><div><div class="tn">${esc(r.team.name)}</div><div class="who">${esc(r.team.players.map((p) => playerName(S, p)).join(" · "))}</div></div><div class="tot">${r.total}</div></div>`).join("")

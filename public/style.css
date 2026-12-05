@@ -94,7 +94,7 @@ textarea.input { min-height: 90px; resize: vertical; }
 .host-top h1 { font-size: 20px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .saving { font-size: 12px; font-weight: 800; color: var(--ink-soft); }
 .saving.bad { color: var(--berry); }
-.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--pine-deep); border-top: var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--pine-deep); border-top: var(--line); padding-bottom: env(safe-area-inset-bottom); }
 .tabs button { min-height: 62px; border: 0; background: none; color: var(--paper-2); font-weight: 800; font-size: 13px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; }
 .tabs button span { font-size: 22px; line-height: 1; }
 .tabs button[aria-selected="true"] { color: var(--gold); background: var(--pine); }
@@ -230,3 +230,27 @@ textarea.input { min-height: 90px; resize: vertical; }
 .event-menu { padding: 0 0 10px; }
 .input.w-num { width: 90px; flex: none; }
 .qr-host svg { display: block; width: 160px; height: 160px; border: var(--line); border-radius: var(--radius-sm); }
+
+.q-row { display: flex; gap: 8px; align-items: flex-start; padding: 10px 0; border-top: 1px dashed var(--ink-soft); }
+.q-row:first-child { border-top: 0; }
+.q-row .qn { font-family: var(--serif); font-weight: 900; min-width: 2ch; }
+.q-row .qt { flex: 1; min-width: 0; }
+.q-row .qa { font-size: 14px; color: var(--ink-soft); }
+.q-row.used .qt { color: var(--ink-soft); }
+.q-row.showing { background: var(--gold-soft); margin: 0 -14px; padding: 10px 14px; }
+.answer-peek { background: var(--paper-2); border-radius: var(--radius-sm); padding: 8px 10px; }
+
+/* TV timer + trivia */
+.tv-timer { position: absolute; top: 17vh; left: 50%; transform: translateX(-50%); z-index: 40; background: var(--ink); color: var(--snow); border: .35vw solid var(--gold); border-radius: 999px; padding: .6vh 2.4vw; font-family: var(--serif); font-weight: 900; font-size: 5vw; line-height: 1.1; box-shadow: .4vw .4vw 0 var(--night); font-variant-numeric: tabular-nums; }
+.tv-timer .tl { display: block; font-family: var(--sans); font-size: 1vw; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); text-align: center; }
+.tv-timer.low { background: var(--berry); }
+.tv-timer.done { background: var(--berry); animation: flash .5s steps(2) 8; }
+.tv-timer.paused { opacity: .7; }
+@keyframes flash { 50% { background: var(--gold); color: var(--ink); } }
+.tv-trivia { position: absolute; inset: 0; z-index: 15; display: flex; align-items: center; justify-content: center; background: rgba(11, 29, 22, .9); padding: 0 6vw; }
+.tv-trivia .qcard { width: 100%; background: var(--paper); color: var(--ink); border: .4vw solid var(--ink); border-radius: 2vw; box-shadow: .8vw .8vw 0 var(--ink); padding: 5vh 4vw; text-align: center; animation: pop .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+.tv-trivia .qnum { font-family: var(--sans); font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--berry); font-size: 1.4vw; }
+.tv-trivia .qtext { font-family: var(--serif); font-weight: 900; font-size: 4.2vw; line-height: 1.1; margin-top: 2vh; }
+.tv-trivia .qans { margin-top: 4vh; display: inline-block; background: var(--gold); border: .3vw solid var(--ink); border-radius: 1.2vw; padding: 1.5vh 3vw; font-family: var(--serif); font-weight: 900; font-size: 3.6vw; animation: pop .6s cubic-bezier(.3, 1.6, .5, 1) both; }
+.team-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.team-btns .btn { justify-content: flex-start; text-align: left; }

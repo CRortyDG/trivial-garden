@@ -1,4 +1,4 @@
-import { $, esc, partyId, follow, toast, copy, qrSVG } from "/common.js";
+import { $, esc, partyId, follow, toast, copy, qrSVG, timerValue, fmtTime } from "/common.js";
 import { standings, totals, teamOf, playerName, ordinal, TEAM_COLORS } from "/shared.js";
 
 const id = partyId();
@@ -86,6 +86,7 @@ function render() {
   renderScore();
   renderTeams();
   renderFate();
+  renderTrivia();
   renderFinale();
 }
 
@@ -190,6 +191,49 @@ function renderFate() {
   else $("#last-roll").textContent = d.faces.join(" + ") + (d.faces.length > 1 ? " = " + d.faces.reduce((a, b) => a + b, 0) : "");
 }
 
+function renderTrivia() {
+  const T = S.trivia || { questions: [], showing: null };
+  const sh = T.showing;
+  const q = sh && T.questions.find((x) => x.id === sh.qid);
+  const cur = S.events.find((e) => e.id === S.current);
+  const next = T.questions.find((x) => !x.used);
+  $("#trivia-now").innerHTML = q
+    ? `<div class="card stack">
+        <div class="kicker">On the TV · question ${sh.n}</div>
+        <h2>${esc(q.q)}</h2>
+        <div class="answer-peek"><b>Answer:</b> ${esc(q.a || "(none written)")} ${sh.revealed ? `<span class="tag">revealed</span>` : `<span class="muted">· only you see this</span>`}</div>
+        <div class="row wrap">
+          ${sh.revealed ? "" : `<button class="btn btn-gold grow" data-act="treveal">Reveal answer</button>`}
+          <button class="btn grow" data-act="ttimer">⏱ 0:30</button>
+          <button class="btn grow" data-act="thide">Hide</button>
+          ${next ? `<button class="btn btn-go grow" data-act="tshow" data-qid="${next.id}">Next question →</button>` : ""}
+        </div>
+        ${S.teams.length ? `<div class="kicker">Who got it? +1 to ${esc(cur ? cur.name : "a new Trivia event")}</div>
+        <div class="team-btns">${S.teams.map((t) => `<button class="btn btn-sm c-${esc(t.color)}" data-act="tpoint" data-tid="${t.id}"><span class="dot"></span>${esc(t.name)}${cur ? ` · ${Number(cur.scores[t.id]) || 0}` : ""}</button>`).join("")}</div>` : ""}
+      </div>`
+    : `<div class="card stack"><div class="kicker">Trivia</div><p class="m0">${T.questions.length ? "Tap <b>Show</b> on a question to put it on the TV. Start a Trivia event on the Score tab first so points land in it." : "Add your own questions or tap <b>+ Holiday pack</b> for 22 ready ones (holiday movies, songs and a few Madison ones)."}</p>
+      ${next ? `<button class="btn btn-go" data-act="tshow" data-qid="${next.id}">Show question ${T.questions.indexOf(next) + 1} →</button>` : ""}</div>`;
+  $("#trivia-pack").classList.toggle("hidden", T.questions.length >= 22);
+  $("#trivia-list").innerHTML = T.questions.length
+    ? T.questions.map((x, i) => `<div class="q-row ${x.used ? "used" : ""} ${sh && sh.qid === x.id ? "showing" : ""}">
+        <div class="qn">${i + 1}</div>
+        <div class="qt">${esc(x.q)}<div class="qa">${esc(x.a)}</div></div>
+        <button class="btn btn-sm" data-act="tshow" data-qid="${x.id}">Show</button>
+        <button class="btn btn-sm" data-act="tdel" data-qid="${x.id}" aria-label="Delete question">×</button>
+      </div>`).join("")
+    : `<p class="muted m0">No questions yet.</p>`;
+}
+
+function renderTimer() {
+  const el = $("#timer-now");
+  if (!S || !S.timer) { el.textContent = "No timer running"; el.classList.add("muted"); $("#timer-pause").textContent = "Pause"; return; }
+  const v = timerValue(S.timer);
+  el.classList.remove("muted");
+  el.textContent = (S.timer.seconds ? "" : "⏱ ") + fmtTime(v, !S.timer.seconds) + (S.timer.pausedAt ? " (paused)" : S.timer.seconds && v <= 0 ? " Time!" : "");
+  $("#timer-pause").textContent = S.timer.pausedAt ? "Resume" : "Pause";
+}
+setInterval(renderTimer, 250);
+
 function renderFinale() {
   const sel = $("#sweater-pid");
   const keep = sel.value || (S.sweater && S.sweater.pid) || "";
@@ -247,6 +291,15 @@ document.addEventListener("click", async (e) => {
     if (name && name.trim()) op("renameTeam", { tid, name });
   } else if (act === "color") op("teamColor", { tid, color: b.dataset.color });
   else if (act === "rmteam") op("removeTeam", { tid });
+  else if (act === "tshow") op("triviaShow", { qid: b.dataset.qid });
+  else if (act === "treveal") op("triviaReveal");
+  else if (act === "thide") op("triviaHide");
+  else if (act === "ttimer") op("timer", { action: "start", seconds: 30 });
+  else if (act === "tdel") { if (confirm("Delete this question?")) op("triviaRemove", { qid: b.dataset.qid }); }
+  else if (act === "tpoint") {
+    if (!S.current) await op("addEvent", { name: "Trivia", makeCurrent: true });
+    if (S.current) op("points", { eid: S.current, tid, delta: 1 });
+  }
 });
 
 document.addEventListener("change", (e) => {
@@ -281,6 +334,25 @@ $("#draft").addEventListener("click", () => {
 });
 $("#team-count").addEventListener("change", () => { teamCountTouched = true; });
 $("#add-team").addEventListener("click", () => op("addTeam"));
+
+$("#trivia-add").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const q = $("#trivia-q").value.trim();
+  if (!q) return;
+  if (await op("triviaAdd", { q, a: $("#trivia-a").value })) { $("#trivia-q").value = ""; $("#trivia-a").value = ""; $("#trivia-q").focus(); }
+});
+$("#trivia-pack").addEventListener("click", () => op("triviaPack"));
+
+document.querySelectorAll("[data-timer]").forEach((b) => b.addEventListener("click", () => op("timer", { action: "start", seconds: Number(b.dataset.timer) })));
+$("#timer-go").addEventListener("click", () => {
+  const v = $("#timer-custom").value.trim();
+  const m = v.match(/^(\d+):(\d{1,2})$/);
+  const seconds = m ? Number(m[1]) * 60 + Number(m[2]) : Number(v);
+  if (!seconds || seconds < 1) return toast("Type seconds, like 45 or 1:30", true);
+  op("timer", { action: "start", seconds });
+});
+$("#timer-pause").addEventListener("click", () => { if (S.timer) op("timer", { action: S.timer.pausedAt ? "resume" : "pause" }); });
+$("#timer-clear").addEventListener("click", () => op("timer", { action: "clear" }));
 
 $("#roll").addEventListener("click", () => op("roll", { count: Number($("#dice-count").value), sides: Number($("#dice-sides").value), label: $("#dice-label").value }));
 document.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => op("pick", { what: b.dataset.pick, label: b.dataset.pick === "team" ? "Fate picks a team" : "Fate picks…" })));

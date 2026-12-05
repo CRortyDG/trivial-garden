@@ -1,4 +1,4 @@
-import { $, esc, partyId, follow, dieHTML, qrSVG } from "/common.js";
+import { $, esc, partyId, follow, dieHTML, qrSVG, timerValue, fmtTime } from "/common.js";
 import { standings, teamOf, playerName, ordinal } from "/shared.js";
 
 const id = partyId();
@@ -56,6 +56,8 @@ function render() {
   else if (mode === "final" && S.teams.length) renderFinal();
   else renderBoard();
   renderFeed();
+  renderTrivia();
+  renderTimer();
   renderOverlay();
   first = false;
 }
@@ -219,6 +221,69 @@ function renderOverlay() {
   }
   overlayTimer = setTimeout(() => { ov.innerHTML = ""; }, 14000);
 }
+
+function renderTrivia() {
+  const box = $("#trivia");
+  const T = S.trivia;
+  const sh = T && T.showing;
+  const q = sh && T.questions.find((x) => x.id === sh.qid);
+  const key = q ? `${q.id}:${sh.revealed}:${q.q}:${q.a}` : "";
+  if (box.dataset.key === key) return;
+  const sameQ = q && box.dataset.qid === q.id;
+  box.dataset.key = key;
+  box.dataset.qid = q ? q.id : "";
+  if (!q) { box.innerHTML = ""; return; }
+  if (sameQ && sh.revealed && box.querySelector(".qcard")) {
+    box.querySelector(".qcard").insertAdjacentHTML("beforeend", `<div class="qans">${esc(q.a || "—")}</div>`);
+    return;
+  }
+  box.innerHTML = `<div class="tv-trivia"><div class="qcard"><div class="qnum">Trivia · question ${sh.n}</div><div class="qtext">${esc(q.q)}</div>${sh.revealed ? `<div class="qans">${esc(q.a || "—")}</div>` : ""}</div></div>`;
+}
+
+// Timer: drawn every frame from the shared start time, so a refresh never resets it.
+let beeped = 0;
+let audio = null;
+function unlockAudio() {
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch {}
+}
+document.addEventListener("click", unlockAudio);
+document.addEventListener("keydown", unlockAudio);
+function buzzer() {
+  if (!audio) return;
+  try {
+    const t0 = audio.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = "square";
+      o.frequency.value = 520;
+      g.gain.setValueAtTime(0.0001, t0 + i * 0.35);
+      g.gain.exponentialRampToValueAtTime(0.25, t0 + i * 0.35 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.35 + 0.28);
+      o.connect(g).connect(audio.destination);
+      o.start(t0 + i * 0.35);
+      o.stop(t0 + i * 0.35 + 0.3);
+    }
+  } catch {}
+}
+function renderTimer() {
+  const box = $("#timer");
+  const t = S && S.timer;
+  if (!t) { if (box.innerHTML) box.innerHTML = ""; return; }
+  const v = timerValue(t);
+  const down = t.seconds > 0;
+  const done = down && v <= 0;
+  if (done && beeped !== t.id) {
+    beeped = t.id;
+    // Only buzz for a timer that ran out just now, not one that ended before this screen loaded.
+    if (Date.now() - (t.startAt + t.seconds * 1000) < 5000) buzzer();
+  }
+  if (!box.firstChild) box.innerHTML = `<div class="tv-timer"><span class="tl"></span><span class="tnum"></span></div>`;
+  const el = box.firstChild;
+  el.className = "tv-timer" + (done ? " done" : down && v <= 10 ? " low" : "") + (t.pausedAt ? " paused" : "");
+  el.querySelector(".tl").textContent = t.pausedAt ? "Paused" : done ? "" : down ? "Time left" : "Stopwatch";
+  el.querySelector(".tnum").textContent = done ? "TIME!" : fmtTime(v, !down);
+}
+(function tick() { renderTimer(); requestAnimationFrame(tick); })();
 
 window.addEventListener("resize", () => { if (S && mode === "board") renderBoard(); });
 
