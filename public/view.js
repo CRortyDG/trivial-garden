@@ -74,7 +74,8 @@ function renderGame() {
   box.dataset.key = key;
   if (!cur) { box.innerHTML = ""; return; }
   let body = "";
-  if (!g) body = `<p class="m0">${cur.kind === "relay" ? "Get ready! Your first player gets picked when the host hits start." : "Waiting for the host to say go."}</p>`;
+  if (!g) body = `<p class="m0">${cur.kind === "relay" ? "Get ready! Your first player gets picked when the host hits start." : "The host keeps score. Watch the TV!"}</p>`;
+  else if (run && run.timeUp) body = `<div class="big-done">⏰ Time's up! ${esc(t.name)} got through ${run.done.length} of ${run.turns} turns: <b>${ordinal(run.place)}</b></div>`;
   else if (run && run.finishedAt) body = `<div class="big-done">🏁 ${esc(t.name)} finished <b>${ordinal(run.place)}</b> in ${fmtTime((run.ms != null ? run.ms : run.finishedAt - g.startAt) / 1000, true)}</div>`;
   else if (g.relay && run && run.up && !g.endAt) {
     const me = run.up === pid;
@@ -84,7 +85,7 @@ function renderGame() {
       <p class="muted m0">Tap when the turn is over. The next player is picked at random.</p></div>`;
   } else if (g.relay && !t) body = `<p class="m0">${pid ? "You're not on a team yet. Ask the host." : "Join the game above to get your team's Done button."}</p>`;
   else body = `<p class="m0">${g.endAt ? "That's the game!" : "Go go go!"}</p>`;
-  box.innerHTML = `<div class="card stack game-card"><div class="row"><div class="grow"><span class="tag tag-red">${g ? (g.endAt ? "Finished" : "Now playing") : "Up next"}</span><h2>${esc(cur.name)}</h2></div><div class="phone-clock" id="pclock"></div></div>${body}</div>`;
+  box.innerHTML = `<div class="card stack game-card"><div class="row"><div class="grow"><span class="tag tag-red">${g ? (g.endAt ? "Finished" : "Now playing") : cur.kind === "relay" ? "Up next" : "Now playing"}</span><h2>${esc(cur.name)}</h2></div><div class="phone-clock" id="pclock"></div></div>${body}</div>`;
   tickClock();
 }
 function tickClock() {
@@ -128,8 +129,10 @@ function renderVote() {
     if (!as.value && mine && mine.round === v.round) as.value = mine.as;
     if (!as.value && myPid()) as.value = myPid();
     const others = S.players.filter((p) => p.id !== as.value);
-    ["#v-1", "#v-2", "#v-3"].forEach((sel, i) => {
-      fillSelect($(sel), others, i ? "(optional)" : "Pick someone…");
+    const sels = ["#v-1", "#v-2", "#v-3"];
+    sels.forEach((sel, i) => {
+      const taken = new Set(sels.filter((x, j) => j !== i).map((x) => $(x).value).filter(Boolean));
+      fillSelect($(sel), others.filter((p) => !taken.has(p.id)), i ? "(optional)" : "Pick someone…");
       if (!$(sel).value && mine && mine.round === v.round && mine.picks[i]) $(sel).value = mine.picks[i];
     });
     $("#v-done").textContent = mine && mine.round === v.round ? "Your vote is in ✓ You can change it until voting closes." : `${v.count} of ${S.players.length} have voted.`;
@@ -140,7 +143,7 @@ function renderVote() {
     box.innerHTML = `<div class="card stack"><h2>🧶 Ugliest sweater results</h2><ol class="m0">${v.results.slice(0, 3).map((r) => `<li><b>${esc(playerName(S, r.pid))}</b> · ${r.points} pts</li>`).join("")}</ol></div>`;
   } else box.innerHTML = "";
 }
-$("#v-as").addEventListener("change", () => S && renderVote());
+["#v-as", "#v-1", "#v-2", "#v-3"].forEach((sel) => $(sel).addEventListener("change", () => S && renderVote()));
 $("#vote").addEventListener("submit", async (e) => {
   e.preventDefault();
   const as = $("#v-as").value;

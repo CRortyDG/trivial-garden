@@ -101,10 +101,11 @@ function renderDoor() {
   const box = $("#door");
   box.innerHTML = S.door.length
     ? `<div class="card stack door-card"><div class="row"><h2 class="grow"><span class="door-pulse">🚪</span> At the door (${S.door.length})</h2>${S.door.length > 1 ? `<button class="btn btn-sm btn-go" data-act="admitall">Let all in</button>` : ""}</div>
-      <div>${S.door.map((d) => {
-        const claim = S.players.find((p) => p.name.toLowerCase() === d.name.toLowerCase() && !Object.values(S.seated).includes(p.id));
+      <div>${(() => { const claimed = new Set(Object.values(S.seated)); return S.door.map((d) => {
+        const claim = S.players.find((p) => p.name.toLowerCase() === d.name.toLowerCase() && !claimed.has(p.id));
+        if (claim) claimed.add(claim.id);
         return `<div class="door-row"><b class="grow">${esc(d.name)}${claim ? ` <span class="muted">(on your list)</span>` : ""}</b><button class="btn btn-sm btn-go" data-act="admit" data-kid="${esc(d.kid)}">Let in</button><button class="btn btn-sm" data-act="deny" data-kid="${esc(d.kid)}" aria-label="Turn ${esc(d.name)} away">✕</button></div>`;
-      }).join("")}</div></div>`
+      }).join(""); })()}</div></div>`
     : "";
   $("#door-ask").classList.toggle("btn-go", S.doorMode !== "open");
   $("#door-open").classList.toggle("btn-go", S.doorMode === "open");
@@ -120,6 +121,7 @@ function gameControls(cur) {
   }
   const rows = S.teams.map((t) => {
     const run = g.teams[t.id];
+    if (run && run.timeUp) return `<div class="turn-row c-${esc(t.color)}"><div>${teamLabel(t)}</div><div class="up">⏰ ${ordinal(run.place)} · ${run.done.length}/${run.turns} turns</div></div>`;
     if (run && run.finishedAt) return `<div class="turn-row c-${esc(t.color)}"><div>${teamLabel(t)}</div><div class="up">🏁 ${ordinal(run.place)} · ${fmtTime((run.ms != null ? run.ms : run.finishedAt - g.startAt) / 1000, true)}</div></div>`;
     if (g.endAt) return `<div class="turn-row c-${esc(t.color)}"><div>${teamLabel(t)}</div><div class="muted">didn't finish</div></div>`;
     if (g.relay && run && run.up) return `<div class="turn-row c-${esc(t.color)}"><div>${teamLabel(t)}<div class="up">Up: ${esc(playerName(S, run.up))} <span class="muted">(${run.done.length + 1}/${run.turns})</span></div></div><button class="btn btn-sm" data-act="gturn" data-tid="${t.id}" data-up="${esc(run.up)}">✓ Done</button></div>`;

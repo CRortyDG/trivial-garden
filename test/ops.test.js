@@ -183,3 +183,20 @@ test("game runs on the party timer: start makes a stopwatch, ending pauses it", 
   s = apply(s, { type: "gameReset" }, rand);
   assert.equal(s.timer, null);
 });
+
+test("time's up on a relay ranks teams still going by turns done; Done clears the clock", () => {
+  let s = party();
+  s = apply(s, { type: "current", eid: "e2" }, rand);
+  s = apply(s, { type: "gameStart" }, rand);
+  const [a, b, c, d] = s.teams;
+  for (let i = 0; i < 3; i++) s = apply(s, { type: "turnDone", tid: a.id }, rand); // a finishes
+  s = apply(s, { type: "turnDone", tid: b.id }, rand);
+  s = apply(s, { type: "turnDone", tid: b.id }, rand); // b: 2 turns
+  s = apply(s, { type: "turnDone", tid: c.id }, rand); // c: 1, d: 0
+  s = apply(s, { type: "gameEnd" }, rand);
+  assert.deepEqual([a, b, c, d].map((t) => s.game.teams[t.id].place), [1, 2, 3, 4]);
+  assert.equal(s.events[1].scores[d.id], 1);
+  s = apply(s, { type: "eventDone", eid: "e2", done: true }, rand);
+  assert.equal(s.timer, null);
+  assert.equal(s.game, null);
+});

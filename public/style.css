@@ -162,13 +162,14 @@ textarea.input { min-height: 90px; resize: vertical; }
 .tv-now .ev { font-family: var(--serif); font-weight: 900; font-size: 2.6vw; }
 .tv-now.announce { background: var(--gold); color: var(--ink); }
 .tv-now.announce .kicker { color: var(--ink); }
-.tv-board { position: relative; flex: 1; margin-top: 2vh; }
+.tv-board { position: relative; flex: 1; margin-top: 2vh; margin-bottom: 7vh; }
 .tv-team { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: 6vw 1fr auto; align-items: center; gap: 1.5vw; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-left: 1.4vw solid var(--team); border-radius: var(--radius); box-shadow: 5px 5px 0 var(--ink); padding: 0 2vw 0 1vw; transition: top .8s cubic-bezier(.3, 1.3, .5, 1); }
 .tv-team .rk { font-family: var(--serif); font-weight: 900; font-size: 3.4vw; text-align: center; }
 .tv-team .rk.m1, .tv-team .rk.m2, .tv-team .rk.m3 { width: 5vw; height: 5vw; line-height: 5vw; border-radius: 50%; border: 3px solid var(--ink); font-size: 2.6vw; margin: auto; }
 .tv-team .rk.m1 { background: var(--medal-1); }
 .tv-team .rk.m2 { background: var(--medal-2); }
 .tv-team .rk.m3 { background: var(--medal-3); }
+.tv-team .rk.m1, .tv-team .rk.m2, .tv-team .rk.m3 { font-size: 1.9vw; }
 .tv-team .tn { font-family: var(--serif); font-weight: 900; font-size: 2.8vw; line-height: 1; }
 .tv-team .who { font-size: 1.25vw; color: var(--ink-soft); margin-top: .4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tv-team .tot { font-family: var(--serif); font-weight: 900; font-size: 4.6vw; min-width: 3ch; text-align: right; }
@@ -197,7 +198,7 @@ textarea.input { min-height: 90px; resize: vertical; }
 .g-name { font-size: 4.4vw; }
 .g-status { margin: .6vh 0 0; font-size: 1.4vw; color: var(--berry-soft); }
 .g-clock { font-family: var(--serif); font-weight: 900; font-size: 7vw; line-height: 1; font-variant-numeric: tabular-nums; background: var(--ink); color: var(--snow); border: .35vw solid var(--gold); border-radius: var(--radius); padding: .6vh 2vw; }
-.g-clock.idle { opacity: .45; }
+.g-clock.idle { display: none; }
 .g-clock .tl { display: block; font-family: var(--sans); font-size: 1vw; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); text-align: center; min-height: 1.2em; }
 .g-clock.low, .g-clock.done { background: var(--berry); }
 .g-clock.done { animation: flash .5s steps(2) 8; }
@@ -249,7 +250,7 @@ textarea.input { min-height: 90px; resize: vertical; }
 .podium .spot.p2 { animation-delay: 1.8s; }
 .podium .spot.p3 { animation-delay: .4s; }
 @keyframes rise { from { opacity: 0; transform: translateY(20vh); } }
-.podium .medal { width: 8vw; height: 8vw; margin: 0 auto 1vh; border-radius: 50%; border: .35vw solid var(--ink); display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-weight: 900; font-size: 3.4vw; color: var(--ink); box-shadow: .4vw .4vw 0 var(--ink); }
+.podium .medal { width: 8vw; height: 8vw; margin: 0 auto 1vh; border-radius: 50%; border: .35vw solid var(--ink); display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-weight: 900; font-size: 2.8vw; color: var(--ink); box-shadow: .4vw .4vw 0 var(--ink); }
 .podium .p1 .medal { background: var(--medal-1); width: 10vw; height: 10vw; font-size: 4.4vw; }
 .podium .p2 .medal { background: var(--medal-2); }
 .podium .p3 .medal { background: var(--medal-3); }
