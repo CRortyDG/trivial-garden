@@ -1,0 +1,353 @@
+import { $, esc, partyId, follow, toast, copy } from "/common.js";
+import { standings, totals, teamOf, playerName, ordinal, TEAM_COLORS } from "/shared.js";
+
+const id = partyId();
+const KEY_NAME = "tg:key:" + id;
+
+// The host key arrives in the # part of the link; keep it on this phone and tidy the address bar.
+const hashKey = new URLSearchParams(location.hash.slice(1)).get("k");
+if (hashKey) {
+  localStorage.setItem(KEY_NAME, hashKey);
+  history.replaceState(null, "", location.pathname);
+}
+const key = localStorage.getItem(KEY_NAME);
+
+let S = null;
+let openMenu = null;
+let teamCountTouched = false;
+let tab = sessionStorage.getItem("tg:tab") || "score";
+
+const links = {
+  tv: `${location.origin}/p/${id}/tv`,
+  view: `${location.origin}/p/${id}`,
+  host: () => `${location.origin}/p/${id}/host#k=${key}`,
+};
+
+/* ---------- talking to the server ---------- */
+let pending = 0;
+function saving(text, bad = false) {
+  const el = $("#saving");
+  el.textContent = text;
+  el.classList.toggle("bad", bad);
+}
+
+async function op(type, payload = {}) {
+  pending++;
+  saving("Saving…");
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const r = await fetch(`/api/p/${id}/op`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-host-key": key },
+        body: JSON.stringify({ type, ...payload }),
+      });
+      const d = await r.json().catch(() => ({}));
+      pending--;
+      if (d.state) feed.bump(d.state);
+      if (r.status === 403) { showNoKey(); return false; }
+      if (!r.ok) { saving(pending ? "Saving…" : "Saved ✓"); toast(d.error || "Couldn't do that", true); return false; }
+      saving(pending ? "Saving…" : "Saved ✓");
+      return true;
+    } catch {
+      saving("No signal, retrying…", true);
+      await new Promise((res) => setTimeout(res, 800 * (attempt + 1)));
+    }
+  }
+  pending--;
+  saving("Not saved! Check Wi-Fi", true);
+  toast("That didn't save. Check the Wi-Fi and tap again.", true);
+  return false;
+}
+
+function showNoKey() {
+  $("#app").classList.add("hidden");
+  $("#tabs").classList.add("hidden");
+  $("#nokey").classList.remove("hidden");
+  $("#nokey-view").href = `/p/${id}`;
+}
+
+/* ---------- tabs ---------- */
+function setTab(t) {
+  tab = t;
+  sessionStorage.setItem("tg:tab", t);
+  document.querySelectorAll("section[data-tab]").forEach((s) => s.classList.toggle("hidden", s.dataset.tab !== t));
+  document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === t)));
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+
+/* ---------- rendering ---------- */
+const SUGGEST = ["Bonus points", "Penalty box", "Candy cane hunt", "Minute to win it", "Name that carol", "Blindfold wrapping", "Snowball toss", "Gingerbread build"];
+
+function render() {
+  if (!S) return;
+  $("#title").textContent = S.title;
+  document.title = "Host · " + S.title;
+  renderScore();
+  renderTeams();
+  renderFate();
+  renderFinale();
+}
+
+function teamLabel(t) {
+  return `<span class="dot c-${esc(t.color)}"></span>${esc(t.name)}`;
+}
+
+function renderScore() {
+  const rows = standings(S);
+  $("#mini").innerHTML = rows.length
+    ? rows.map((r) => `<span class="chip c-${esc(r.team.color)}"><span class="dot"></span>${ordinal(r.rank)} · ${esc(r.team.name)} · <b>${r.total}</b></span>`).join("")
+    : `<span class="muted">No teams yet. Go to <b>Teams</b> to add guests and draft.</span>`;
+
+  const cur = S.events.find((e) => e.id === S.current);
+  const cardEl = $("#current");
+  if (!cur) {
+    cardEl.innerHTML = `<div class="card"><div class="kicker">Now playing</div><p class="m0">Nothing yet. Tap an event below to start it (it shows on the TV).</p></div>`;
+  } else if (!S.teams.length) {
+    cardEl.innerHTML = `<div class="card"><div class="kicker">Now playing</div><h2>${esc(cur.name)}</h2><p>Draft teams first (Teams tab), then score here.</p></div>`;
+  } else {
+    const nPlaces = Math.min(S.teams.length, S.placePoints.length);
+    const places = cur.places || {};
+    cardEl.innerHTML = `<div class="card">
+      <div class="row"><div class="grow"><div class="kicker">Now playing</div><h2>${esc(cur.name)}</h2></div>
+      <button class="btn btn-sm btn-go" data-act="done" data-eid="${cur.id}">✓ Done</button></div>
+      <p class="muted m0">Tap a place (${S.placePoints.slice(0, nPlaces).map((p, i) => ordinal(i + 1) + " = " + p).join(", ")}) or add points.</p>
+      ${S.teams.map((t) => {
+        const pts = Number(cur.scores[t.id]) || 0;
+        return `<div class="team-row c-${esc(t.color)}">
+          <div class="name">${teamLabel(t)}</div><div class="pts">${pts}</div>
+          <div class="stepper">
+            ${Array.from({ length: nPlaces }, (_, i) => `<button class="btn btn-sm place-btn" aria-pressed="${places[t.id] === i + 1}" data-act="place" data-eid="${cur.id}" data-tid="${t.id}" data-place="${places[t.id] === i + 1 ? 0 : i + 1}">${ordinal(i + 1)}</button>`).join("")}
+            <button class="btn btn-sm" data-act="pts" data-eid="${cur.id}" data-tid="${t.id}" data-d="-1">−1</button>
+            <button class="btn btn-sm" data-act="pts" data-eid="${cur.id}" data-tid="${t.id}" data-d="1">+1</button>
+            <button class="btn btn-sm" data-act="pts" data-eid="${cur.id}" data-tid="${t.id}" data-d="5">+5</button>
+          </div></div>`;
+      }).join("")}
+    </div>`;
+  }
+
+  $("#events").innerHTML = S.events.length
+    ? S.events.map((e, i) => {
+        const sum = Object.entries(e.scores).filter(([, v]) => v).map(([tid, v]) => {
+          const t = S.teams.find((x) => x.id === tid);
+          return t ? `${esc(t.name.split(" ").slice(-1)[0])} ${v}` : "";
+        }).filter(Boolean).join(" · ");
+        return `<div class="event-row ${e.done ? "done" : ""} ${S.current === e.id ? "current" : ""}">
+          <div class="ename">${esc(e.name)}${sum ? `<div class="muted">${sum}</div>` : ""}</div>
+          ${S.current === e.id ? "" : `<button class="btn btn-sm ${e.done ? "" : "btn-go"}" data-act="start" data-eid="${e.id}">${e.done ? "Reopen" : "Start"}</button>`}
+          <button class="btn btn-sm" data-act="emenu" data-eid="${e.id}" aria-expanded="${openMenu === e.id}" aria-label="More for ${esc(e.name)}">⋯</button>
+        </div>${openMenu === e.id ? `<div class="row wrap event-menu">
+          <button class="btn btn-sm" data-act="erename" data-eid="${e.id}">Rename</button>
+          <button class="btn btn-sm" data-act="eup" data-eid="${e.id}" ${i === 0 ? "disabled" : ""}>↑</button>
+          <button class="btn btn-sm" data-act="edown" data-eid="${e.id}" ${i === S.events.length - 1 ? "disabled" : ""}>↓</button>
+          <button class="btn btn-sm" data-act="etoggle" data-eid="${e.id}">${e.done ? "Not done" : "Mark done"}</button>
+          <button class="btn btn-sm" data-act="eclear" data-eid="${e.id}">Clear points</button>
+          <button class="btn btn-sm btn-red" data-act="edel" data-eid="${e.id}">Delete</button></div>` : ""}`;
+      }).join("")
+    : `<p class="muted">No events yet.</p>`;
+
+  const have = new Set(S.events.map((e) => e.name.toLowerCase()));
+  $("#suggest").innerHTML = SUGGEST.filter((n) => !have.has(n.toLowerCase())).slice(0, 6)
+    .map((n) => `<button type="button" class="chip" data-act="suggest" data-name="${esc(n)}">+ ${esc(n)}</button>`).join("");
+}
+
+function renderTeams() {
+  $("#guest-count").textContent = S.players.length ? `(${S.players.length})` : "";
+  const drafted = S.teams.length > 0;
+  $("#guests").innerHTML = S.players.map((p) => `<span class="chip">${esc(p.name)}<button type="button" data-act="rmguest" data-pid="${p.id}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join("");
+
+  const sel = $("#team-count");
+  const n = S.players.length;
+  const want = (teamCountTouched && sel.value) || String(S.teams.length || (n >= 12 ? 4 : n >= 6 ? 3 : 2));
+  const opts = [];
+  for (let k = 2; k <= 6; k++) {
+    const size = n ? Math.floor(n / k) : 0;
+    const extra = n ? n % k : 0;
+    const desc = n ? (extra ? `${size}–${size + 1} each` : `${size} each`) : "";
+    opts.push(`<option value="${k}">${k} teams${desc ? " · " + desc : ""}</option>`);
+  }
+  sel.innerHTML = opts.join("");
+  sel.value = want;
+  $("#draft").textContent = drafted ? "🎲 Redraft" : "🎲 Draft";
+  $("#draft-hint").textContent = drafted
+    ? "Redrafting reshuffles everyone. New guests who arrive late go on the smallest team automatically."
+    : "Shuffles everyone into teams and shows it on the TV.";
+
+  const teamOpts = (sel) => S.teams.map((t) => `<option value="${t.id}" ${t.id === sel ? "selected" : ""}>${esc(t.name)}</option>`).join("");
+  $("#teams").innerHTML = S.teams.map((t) => `
+    <div class="card team-card stack c-${esc(t.color)}">
+      <div class="row"><h3 class="grow">${esc(t.name)}</h3><button class="btn btn-sm" data-act="rnteam" data-tid="${t.id}">Rename</button></div>
+      <div class="swatches">${TEAM_COLORS.map((c) => `<button type="button" class="swatch c-${c}" aria-label="${c}" aria-pressed="${t.color === c}" data-act="color" data-tid="${t.id}" data-color="${c}"></button>`).join("")}</div>
+      <div>${t.players.map((pid) => `<div class="member-row"><span class="grow">${esc(playerName(S, pid))}</span><select data-act="move" data-pid="${pid}" aria-label="Move ${esc(playerName(S, pid))}">${teamOpts(t.id)}</select></div>`).join("") || `<span class="muted">Nobody yet</span>`}</div>
+      ${t.players.length ? "" : `<button class="btn btn-sm" data-act="rmteam" data-tid="${t.id}">Remove team</button>`}
+    </div>`).join("");
+}
+
+function renderFate() {
+  const d = S.dice;
+  if (!d) { $("#last-roll").textContent = ""; return; }
+  if (d.kind === "pick") $("#last-roll").textContent = "→ " + d.result;
+  else $("#last-roll").textContent = d.faces.join(" + ") + (d.faces.length > 1 ? " = " + d.faces.reduce((a, b) => a + b, 0) : "");
+}
+
+function renderFinale() {
+  const sel = $("#sweater-pid");
+  const keep = sel.value || (S.sweater && S.sweater.pid) || "";
+  sel.innerHTML = `<option value="">Pick the winner…</option>` + S.players.map((p) => `<option value="${p.id}">${esc(p.name)}${teamOf(S, p.id) ? " · " + esc(teamOf(S, p.id).name) : ""}</option>`).join("");
+  sel.value = keep;
+  if (S.sweater) {
+    const t = teamOf(S, S.sweater.pid);
+    $("#sweater-now").textContent = `Current winner: ${playerName(S, S.sweater.pid)}${t ? ` (+${S.sweater.points} for ${t.name})` : ""}`;
+  } else $("#sweater-now").textContent = "No winner yet.";
+
+  const rows = standings(S);
+  const tied = rows.filter((r, i) => rows.some((o, j) => j !== i && o.rank === r.rank));
+  $("#ties").textContent = tied.length ? `Tied right now: ${tied.map((r) => r.team.name).join(", ")}.` : "";
+  $("#rolloff").classList.toggle("hidden", !tied.length);
+  $("#show-final").textContent = S.tv === "final" ? "Medals are on the TV ✓" : "Show medals on the TV";
+
+  const order = S.order;
+  $("#order").innerHTML = order
+    ? order.map((o) => `<li>${esc(playerName(S, o.pid))}</li>`).join("")
+    : `<li class="muted">Made when you show the medals (from the standings at that moment).</li>`;
+  $("#reorder").classList.toggle("hidden", !order);
+
+  $("#link-tv").textContent = links.tv;
+  $("#open-tv").href = links.tv;
+  $("#link-view").textContent = links.view;
+  if (document.activeElement !== $("#set-title")) $("#set-title").value = S.title;
+  if (document.activeElement !== $("#set-places")) $("#set-places").value = S.placePoints.join(", ");
+}
+
+/* ---------- actions ---------- */
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b || b.tagName === "SELECT") return;
+  const { act, eid, tid, pid } = b.dataset;
+  if (act === "pts") op("points", { eid, tid, delta: Number(b.dataset.d) });
+  else if (act === "place") op("place", { eid, tid, place: Number(b.dataset.place) });
+  else if (act === "done") op("eventDone", { eid, done: true });
+  else if (act === "start") {
+    const ev = S.events.find((x) => x.id === eid);
+    if (ev && ev.done) await op("eventDone", { eid, done: false });
+    op("current", { eid });
+  } else if (act === "suggest") op("addEvent", { name: b.dataset.name, makeCurrent: false });
+  else if (act === "emenu") { openMenu = openMenu === eid ? null : eid; renderScore(); }
+  else if (act === "erename") { const ev = S.events.find((x) => x.id === eid); const n = prompt("Event name", ev.name); if (n && n.trim()) op("renameEvent", { eid, name: n }); }
+  else if (act === "eup") op("moveEvent", { eid, dir: -1 });
+  else if (act === "edown") op("moveEvent", { eid, dir: 1 });
+  else if (act === "etoggle") { const ev = S.events.find((x) => x.id === eid); op("eventDone", { eid, done: !ev.done }); }
+  else if (act === "eclear") { const ev = S.events.find((x) => x.id === eid); if (confirm(`Clear all points from ${ev.name}?`)) op("clearEvent", { eid }); }
+  else if (act === "edel") { const ev = S.events.find((x) => x.id === eid); if (confirm(`Delete ${ev.name} and its points?`)) { openMenu = null; op("removeEvent", { eid }); } }
+  else if (act === "rmguest") {
+    if (confirm(`Remove ${playerName(S, pid)}?`)) op("removePlayer", { pid });
+  } else if (act === "rnteam") {
+    const t = S.teams.find((x) => x.id === tid);
+    const name = prompt("Team name", t.name);
+    if (name && name.trim()) op("renameTeam", { tid, name });
+  } else if (act === "color") op("teamColor", { tid, color: b.dataset.color });
+  else if (act === "rmteam") op("removeTeam", { tid });
+});
+
+document.addEventListener("change", (e) => {
+  const s = e.target.closest("select[data-act='move']");
+  if (s) op("movePlayer", { pid: s.dataset.pid, tid: s.value });
+});
+
+$("#undo").addEventListener("click", () => op("undo"));
+
+$("#add-event").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("#event-name").value.trim();
+  if (!name) return;
+  if (await op("addEvent", { name, makeCurrent: true })) $("#event-name").value = "";
+});
+
+$("#add-guests").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const names = $("#guest-names").value;
+  if (!names.trim()) return;
+  if (await op("addPlayers", { names })) {
+    $("#guest-names").value = "";
+    if (S.teams.length) toast("Added to the smallest team. Move them below if you like.");
+  }
+});
+
+$("#draft").addEventListener("click", () => {
+  const teams = Number($("#team-count").value);
+  const anyPoints = S.events.some((ev) => Object.keys(ev.scores).length);
+  if (S.teams.length && !confirm(anyPoints ? "Redraft? Points stay with the team names, but everyone gets reshuffled." : "Reshuffle everyone into new teams?")) return;
+  op("draft", { teams });
+});
+$("#team-count").addEventListener("change", () => { teamCountTouched = true; });
+$("#add-team").addEventListener("click", () => op("addTeam"));
+
+$("#roll").addEventListener("click", () => op("roll", { count: Number($("#dice-count").value), sides: Number($("#dice-sides").value), label: $("#dice-label").value }));
+document.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => op("pick", { what: b.dataset.pick, label: b.dataset.pick === "team" ? "Fate picks a team" : "Fate picks…" })));
+$("#clear-dice").addEventListener("click", () => op("clearDice"));
+$("#announce").addEventListener("submit", (e) => { e.preventDefault(); op("announce", { text: $("#announce-text").value }); });
+$("#announce-clear").addEventListener("click", () => { $("#announce-text").value = ""; op("announce", { text: "" }); });
+
+$("#sweater-go").addEventListener("click", () => {
+  const pid = $("#sweater-pid").value;
+  if (!pid) return toast("Pick the winner first", true);
+  op("sweater", { pid, points: Number($("#sweater-pts").value) || 0 });
+});
+$("#sweater-clear").addEventListener("click", () => { $("#sweater-pid").value = ""; op("sweater", { pid: null }); });
+$("#show-final").addEventListener("click", () => {
+  const rows = standings(S);
+  const tied = rows.filter((r, i) => rows.some((o, j) => j !== i && o.rank === r.rank)).map((r) => r.team.name);
+  if (S.tv !== "final" && !confirm(tied.length ? `${tied.join(" and ")} are tied. Show medals now and let the dice settle it?` : "Show the medals and pick order on the TV now?")) return;
+  op("tv", { mode: "final" });
+});
+$("#show-board").addEventListener("click", () => op("tv", { mode: "board" }));
+$("#rolloff").addEventListener("click", () => op("rolloff"));
+$("#reorder").addEventListener("click", () => { if (confirm("Shuffle the pick order again?")) op("makeOrder"); });
+
+document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
+  const which = b.dataset.copy;
+  const text = which === "host" ? links.host() : links[which];
+  toast((await copy(text)) ? "Copied" : text);
+}));
+
+$("#settings").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const title = $("#set-title").value.trim();
+  const points = $("#set-places").value.split(/[,\s]+/).filter(Boolean).map(Number).filter((n) => Number.isFinite(n));
+  if (title && title !== S.title) await op("title", { title });
+  if (points.length && points.join() !== S.placePoints.join()) await op("placePoints", { points });
+  toast("Saved");
+});
+
+$("#backup").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify({ ...S, totals: totals(S) }, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `scores-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`;
+  a.click();
+});
+
+/* ---------- start ---------- */
+let feed = { bump() {} };
+async function start() {
+  if (!key) return showNoKey();
+  try {
+    const r = await fetch(`/api/p/${id}/check`, { headers: { "x-host-key": key } });
+    if (r.status === 403 || r.status === 404) return showNoKey();
+  } catch {}
+  $("#app").classList.remove("hidden");
+  $("#tabs").classList.remove("hidden");
+  setTab(tab);
+  // Remember this party on the phone's front page.
+  const mine = JSON.parse(localStorage.getItem("tg:parties") || "[]");
+  feed = follow(id, (s) => {
+    if (!s) return showNoKey();
+    S = s;
+    render();
+    if (!mine.some((p) => p.id === id)) {
+      mine.push({ id, title: s.title });
+      localStorage.setItem("tg:parties", JSON.stringify(mine.slice(-10)));
+    }
+  }, 4000);
+}
+start();

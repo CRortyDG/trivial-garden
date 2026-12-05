@@ -1,0 +1,349 @@
+// Every change the host can make. Pure: apply(state, op, rand) -> new state or throws.
+import { TEAM_COLORS, TEAM_NAMES, standings, teamOf, playerName, ordinal } from "../public/shared.js";
+
+export const DEFAULT_EVENTS = ["Wrapping relay", "Cookie face", "Saran wrap ball"];
+
+export function blankState(title) {
+  return {
+    v: 1,
+    rev: 0,
+    title: clean(title, 80) || "The First Annual Isthmus Invitational",
+    players: [],
+    teams: [],
+    draftId: 0,
+    events: DEFAULT_EVENTS.map((name, i) => ({ id: "e" + (i + 1), name, scores: {}, done: false })),
+    nextId: 10,
+    current: null,
+    placePoints: [5, 3, 2, 1],
+    sweater: null,
+    dice: null,
+    tv: "board",
+    announce: null,
+    order: null,
+    tiebreak: null,
+    feed: [],
+  };
+}
+
+const MAX_PLAYERS = 60;
+const MAX_TEAMS = 10;
+const MAX_EVENTS = 40;
+
+export function clean(s, max = 40) {
+  return String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+const fail = (msg) => { throw new Error(msg); };
+const int = (n, lo, hi) => {
+  const x = Math.round(Number(n));
+  if (!Number.isFinite(x)) fail("Not a number");
+  return Math.max(lo, Math.min(hi, x));
+};
+
+function newId(s, prefix) {
+  s.nextId += 1;
+  return prefix + s.nextId;
+}
+
+function feed(s, text) {
+  s.feed.push({ id: s.rev + 1 + "-" + s.feed.length, text, at: Date.now() });
+  if (s.feed.length > 20) s.feed = s.feed.slice(-20);
+}
+
+function shuffle(arr, rand) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const getTeam = (s, tid) => s.teams.find((t) => t.id === tid) || fail("No such team");
+const getEvent = (s, eid) => s.events.find((e) => e.id === eid) || fail("No such event");
+const getPlayer = (s, pid) => s.players.find((p) => p.id === pid) || fail("No such guest");
+
+function makeTeam(s, rand) {
+  const used = new Set(s.teams.map((t) => t.name));
+  const usedC = new Set(s.teams.map((t) => t.color));
+  const names = shuffle(TEAM_NAMES.filter((n) => !used.has(n)), rand);
+  const color = TEAM_COLORS.find((c) => !usedC.has(c)) || TEAM_COLORS[s.teams.length % TEAM_COLORS.length];
+  return { id: newId(s, "t"), name: names[0] || "Team " + (s.teams.length + 1), color, players: [] };
+}
+
+export function apply(prev, op, rand = Math.random) {
+  const s = structuredClone(prev);
+  const t = op && op.type;
+  switch (t) {
+    case "title":
+      s.title = clean(op.title, 80) || s.title;
+      break;
+
+    case "addPlayers": {
+      const names = String(op.names || "").split(/[\n,]+/).map((n) => clean(n, 30)).filter(Boolean);
+      const have = new Set(s.players.map((p) => p.name.toLowerCase()));
+      for (const n of names) {
+        if (have.has(n.toLowerCase())) continue;
+        if (s.players.length >= MAX_PLAYERS) fail("That's a lot of guests. Max " + MAX_PLAYERS);
+        have.add(n.toLowerCase());
+        const p = { id: newId(s, "p"), name: n };
+        s.players.push(p);
+        // Latecomer after the draft: put them on the smallest team (host can move them).
+        if (s.teams.length && op.autoTeam !== false) {
+          const small = s.teams.slice().sort((a, b) => a.players.length - b.players.length)[0];
+          small.players.push(p.id);
+        }
+      }
+      break;
+    }
+
+    case "renamePlayer":
+      getPlayer(s, op.pid).name = clean(op.name, 30) || fail("Name needed");
+      break;
+
+    case "removePlayer":
+      getPlayer(s, op.pid);
+      s.players = s.players.filter((p) => p.id !== op.pid);
+      for (const tm of s.teams) tm.players = tm.players.filter((x) => x !== op.pid);
+      if (s.sweater && s.sweater.pid === op.pid) s.sweater = null;
+      break;
+
+    case "draft": {
+      const n = int(op.teams, 2, MAX_TEAMS);
+      if (s.players.length < n) fail("Need at least " + n + " guests for " + n + " teams");
+      while (s.teams.length < n) s.teams.push(makeTeam(s, rand));
+      // Keep the first n teams (names the host may have edited); drop extras only if they have no points.
+      const extra = s.teams.slice(n);
+      for (const tm of extra) {
+        if (s.events.some((e) => Number(e.scores[tm.id]))) fail(tm.name + " already has points. Undo those first.");
+      }
+      s.teams = s.teams.slice(0, n);
+      for (const e of s.events) for (const tm of extra) delete e.scores[tm.id];
+      for (const tm of s.teams) tm.players = [];
+      const order = shuffle(s.players.map((p) => p.id), rand);
+      // Deal like cards, starting from a random team so team 1 isn't always the biggest.
+      const start = Math.floor(rand() * n);
+      order.forEach((pid, i) => s.teams[(start + i) % n].players.push(pid));
+      s.draftId += 1;
+      s.draftOrder = order;
+      s.tv = "draft";
+      s.order = null;
+      s.tiebreak = null;
+      feed(s, "Teams are drafted!");
+      break;
+    }
+
+    case "addTeam":
+      if (s.teams.length >= MAX_TEAMS) fail("Max " + MAX_TEAMS + " teams");
+      s.teams.push(makeTeam(s, rand));
+      break;
+
+    case "removeTeam": {
+      const tm = getTeam(s, op.tid);
+      if (tm.players.length) fail("Move everyone off the team first");
+      s.teams = s.teams.filter((x) => x.id !== tm.id);
+      for (const e of s.events) delete e.scores[tm.id];
+      break;
+    }
+
+    case "renameTeam":
+      getTeam(s, op.tid).name = clean(op.name, 32) || fail("Name needed");
+      break;
+
+    case "teamColor": {
+      const tm = getTeam(s, op.tid);
+      if (!TEAM_COLORS.includes(op.color)) fail("Unknown colour");
+      tm.color = op.color;
+      break;
+    }
+
+    case "movePlayer": {
+      getPlayer(s, op.pid);
+      const to = getTeam(s, op.tid);
+      for (const tm of s.teams) tm.players = tm.players.filter((x) => x !== op.pid);
+      to.players.push(op.pid);
+      break;
+    }
+
+    case "addEvent": {
+      if (s.events.length >= MAX_EVENTS) fail("Max " + MAX_EVENTS + " events");
+      const name = clean(op.name, 40) || fail("Give the event a name");
+      const e = { id: newId(s, "e"), name, scores: {}, done: false };
+      s.events.push(e);
+      if (op.makeCurrent !== false) s.current = e.id;
+      break;
+    }
+
+    case "renameEvent":
+      getEvent(s, op.eid).name = clean(op.name, 40) || fail("Name needed");
+      break;
+
+    case "removeEvent": {
+      const e = getEvent(s, op.eid);
+      s.events = s.events.filter((x) => x !== e);
+      if (s.current === e.id) s.current = null;
+      break;
+    }
+
+    case "moveEvent": {
+      const i = s.events.findIndex((e) => e.id === op.eid);
+      if (i < 0) fail("No such event");
+      const j = i + (op.dir < 0 ? -1 : 1);
+      if (j < 0 || j >= s.events.length) break;
+      [s.events[i], s.events[j]] = [s.events[j], s.events[i]];
+      break;
+    }
+
+    case "current": {
+      if (op.eid) {
+        const e = getEvent(s, op.eid);
+        if (s.current !== e.id) feed(s, "Up next: " + e.name);
+        s.current = e.id;
+        s.tv = "board";
+      } else s.current = null;
+      break;
+    }
+
+    case "points": {
+      // delta: add to the team's points in this event. set: replace them.
+      const e = getEvent(s, op.eid);
+      const tm = getTeam(s, op.tid);
+      const before = Number(e.scores[tm.id]) || 0;
+      const after = op.set !== undefined ? int(op.set, -999, 999) : int(before + int(op.delta, -999, 999), -999, 999);
+      if (after === 0) delete e.scores[tm.id];
+      else e.scores[tm.id] = after;
+      if (e.places) delete e.places[tm.id];
+      const d = after - before;
+      if (d) feed(s, (d > 0 ? "+" : "") + d + " " + tm.name + " (" + e.name + ")");
+      break;
+    }
+
+    case "place": {
+      const e = getEvent(s, op.eid);
+      const tm = getTeam(s, op.tid);
+      const place = int(op.place, 0, 10);
+      const before = Number(e.scores[tm.id]) || 0;
+      const after = place ? Number(s.placePoints[place - 1] || 0) : 0;
+      if (after) e.scores[tm.id] = after;
+      else delete e.scores[tm.id];
+      e.places = e.places || {};
+      if (place) e.places[tm.id] = place;
+      else delete e.places[tm.id];
+      if (place && after !== before) feed(s, tm.name + ": " + ordinal(place) + " in " + e.name + (after ? " (+" + after + ")" : ""));
+      break;
+    }
+
+    case "eventDone": {
+      const e = getEvent(s, op.eid);
+      e.done = !!op.done;
+      if (e.done) {
+        feed(s, e.name + " is in the books");
+        if (s.current === e.id) s.current = null;
+      }
+      break;
+    }
+
+    case "clearEvent": {
+      const e = getEvent(s, op.eid);
+      e.scores = {};
+      e.places = {};
+      break;
+    }
+
+    case "placePoints": {
+      const pts = (Array.isArray(op.points) ? op.points : []).slice(0, 10).map((x) => int(x, 0, 999));
+      if (!pts.length) fail("Need at least one place");
+      s.placePoints = pts;
+      break;
+    }
+
+    case "sweater": {
+      if (op.pid) {
+        getPlayer(s, op.pid);
+        const points = int(op.points ?? (s.sweater ? s.sweater.points : 5), 0, 999);
+        s.sweater = { pid: op.pid, points };
+        const tm = teamOf(s, op.pid);
+        feed(s, "Ugliest Sweater: " + playerName(s, op.pid) + (tm && points ? " (+" + points + " " + tm.name + ")" : ""));
+      } else s.sweater = null;
+      break;
+    }
+
+    case "roll": {
+      const count = int(op.count, 1, 6);
+      const sides = [4, 6, 8, 10, 12, 20, 100].includes(Number(op.sides)) ? Number(op.sides) : 6;
+      const faces = Array.from({ length: count }, () => 1 + Math.floor(rand() * sides));
+      s.dice = { id: (s.dice ? s.dice.id : 0) + 1, kind: "dice", sides, faces, label: clean(op.label, 40), at: Date.now() };
+      break;
+    }
+
+    case "pick": {
+      // Fate picks a random team or guest (e.g. who gets the saran wrap ball first).
+      let pool;
+      if (op.what === "team") pool = s.teams.map((x) => x.name);
+      else if (op.what === "teamPlayer") pool = getTeam(s, op.tid).players.map((pid) => playerName(s, pid));
+      else pool = s.players.map((p) => p.name);
+      if (!pool.length) fail("Nobody to pick from yet");
+      const result = pool[Math.floor(rand() * pool.length)];
+      s.dice = { id: (s.dice ? s.dice.id : 0) + 1, kind: "pick", pool, result, label: clean(op.label, 40), at: Date.now() };
+      break;
+    }
+
+    case "clearDice":
+      s.dice = null;
+      break;
+
+    case "announce": {
+      const text = clean(op.text, 120);
+      s.announce = text ? { id: (s.announce ? s.announce.id : 0) + 1, text, at: Date.now() } : null;
+      break;
+    }
+
+    case "tv":
+      if (!["board", "draft", "final"].includes(op.mode)) fail("Unknown screen");
+      if (op.mode === "final") {
+        // Medals need a clear order: any tie still standing is settled by a dice roll-off.
+        const rows = standings(s);
+        if (rows.some((r, i) => i && r.rank === rows[i - 1].rank)) {
+          const rolls = rows.map((r) => ({ id: r.team.id, total: r.total, roll: rand() }));
+          rolls.sort((a, b) => b.total - a.total || b.roll - a.roll);
+          s.tiebreak = rolls.map((r) => r.id);
+          s.order = null;
+          feed(s, "Ties settled by the dice");
+        }
+        if (!s.order) s.order = pickOrder(s, rand);
+      }
+      s.tv = op.mode;
+      if (op.mode === "final") feed(s, "And the winners are…");
+      break;
+
+    case "rolloff": {
+      // Settle tied teams with a dice roll-off: stored order breaks ties in standings.
+      const rows = standings({ ...s, tiebreak: null });
+      const rolls = rows.map((r) => ({ id: r.team.id, total: r.total, roll: rand() }));
+      rolls.sort((a, b) => b.total - a.total || b.roll - a.roll);
+      s.tiebreak = rolls.map((r) => r.id);
+      s.order = null;
+      feed(s, "Ties settled by the dice");
+      break;
+    }
+
+    case "makeOrder":
+      s.order = pickOrder(s, rand);
+      break;
+
+    default:
+      fail("Unknown change");
+  }
+  return s;
+}
+
+// White elephant pick order: the winning team's guests first (shuffled within the team), and so on.
+export function pickOrder(s, rand) {
+  const out = [];
+  for (const r of standings(s)) {
+    for (const pid of shuffle(r.team.players, rand)) out.push({ pid, tid: r.team.id });
+  }
+  const placed = new Set(out.map((o) => o.pid));
+  for (const p of shuffle(s.players.filter((p) => !placed.has(p.id)), rand)) out.push({ pid: p.id, tid: null });
+  return out;
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "trivial-garden",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/", "/index.html", "/p/*", "/api/*"] },
+  "durable_objects": { "bindings": [{ "name": "PARTY", "class_name": "Party" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Party"] }],
+  // Per-address budgets: new parties, and host changes (a busy host taps maybe once a second).
+  "ratelimits": [
+    { "name": "NEW_LIMIT", "namespace_id": "3101", "simple": { "limit": 5, "period": 60 } },
+    { "name": "OP_LIMIT", "namespace_id": "3102", "simple": { "limit": 120, "period": 60 } }
+  ],
+  "observability": { "enabled": false }
+}

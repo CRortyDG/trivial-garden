@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trivial Garden · party scoreboard</title>
+<meta name="description" content="A free scoreboard for party games: draft teams, add events on the fly, put the leaderboard on the TV.">
+<meta name="theme-color" content="#1f4d36">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css?v=1">
+</head>
+<body>
+<main class="home stack">
+  <div class="kicker">trivial.garden · a party scoreboard</div>
+  <h1>Keep score.<br><em>Not</em> on a napkin.</h1>
+  <p class="lede">Draft teams at the door, make up games as you go, and put the standings on the TV all night. Run it from your phone. No accounts.</p>
+
+  <div id="mine" class="card stack hidden">
+    <div class="kicker">Your parties on this phone</div>
+    <div id="mine-list" class="stack"></div>
+  </div>
+
+  <form id="new" class="card stack">
+    <label for="title"><b>Name your party</b></label>
+    <input id="title" class="input" maxlength="80" value="The First Annual Isthmus Invitational">
+    <button class="btn btn-go btn-big" type="submit">Start the party</button>
+    <p class="muted m0">You get a host link (keep it to yourself), a TV link and a link for guests.</p>
+  </form>
+
+  <div class="stack muted">
+    <p><b>How it works.</b> Add your guests, tap Draft teams, and the TV shows who's on which team. Add any event, tap 1st/2nd/3rd or +1/+5, and the leaderboard moves. Roll dice on the TV when fate needs deciding. At the end, Show medals puts the podium, the Ugliest Sweater and the gift pick order up.</p>
+  </div>
+</main>
+<script type="module" src="/home.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,223 @@
+import { $, esc, partyId, follow, dieHTML } from "/common.js";
+import { standings, teamOf, playerName, ordinal } from "/shared.js";
+
+const id = partyId();
+let S = null;
+let mode = null;
+let first = true;
+const seenFeed = new Set();
+let lastDice = 0;
+let lastTotals = {};
+let overlayTimer = null;
+
+$("#follow").textContent = `${location.host}/p/${id}`;
+
+// Snow.
+const snow = $("#snow");
+for (let i = 0; i < 40; i++) {
+  const f = document.createElement("div");
+  f.className = "flake";
+  f.textContent = i % 3 ? "•" : "❄";
+  f.style.left = Math.random() * 100 + "vw";
+  f.style.fontSize = 0.6 + Math.random() * 1.6 + "vw";
+  f.style.animationDuration = 9 + Math.random() * 14 + "s";
+  f.style.animationDelay = -Math.random() * 20 + "s";
+  snow.appendChild(f);
+}
+
+// Keep the TV awake and offer full screen.
+async function wake() {
+  try { if ("wakeLock" in navigator) await navigator.wakeLock.request("screen"); } catch {}
+}
+wake();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
+$("#fs").addEventListener("click", () => {
+  const el = document.documentElement;
+  (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el);
+  wake();
+});
+document.addEventListener("fullscreenchange", () => $("#fs").classList.toggle("hidden", !!document.fullscreenElement));
+
+function render() {
+  $("#title").textContent = S.title;
+  document.title = S.title;
+  renderNow();
+  if (S.tv !== mode) {
+    mode = S.tv;
+    $("#stage").innerHTML = "";
+    delete $("#stage").dataset.key;
+    delete $("#stage").dataset.draft;
+    $("#stage").style.gridTemplateColumns = "";
+    $("#stage").className = mode === "draft" ? "tv-draft" : mode === "final" ? "tv-final" : "tv-board";
+  }
+  if (mode === "draft" && S.teams.length) renderDraft();
+  else if (mode === "final" && S.teams.length) renderFinal();
+  else renderBoard();
+  renderFeed();
+  renderOverlay();
+  first = false;
+}
+
+function renderNow() {
+  const el = $("#now");
+  const cur = S.events.find((e) => e.id === S.current);
+  if (S.announce) el.innerHTML = `<div class="tv-now announce"><div><div class="kicker">Announcement</div><div class="ev">${esc(S.announce.text)}</div></div></div>`;
+  else if (cur && S.tv !== "final") el.innerHTML = `<div class="tv-now"><div><div class="kicker">Now playing</div><div class="ev">${esc(cur.name)}</div></div></div>`;
+  else el.innerHTML = "";
+}
+
+function renderBoard() {
+  const stage = $("#stage");
+  if (stage.className !== "tv-board") { stage.innerHTML = ""; stage.className = "tv-board"; }
+  if (!S.teams.length) {
+    stage.innerHTML = `<div class="tv-empty"><h2>Welcome!</h2><p>Teams get drafted at random once everyone's here.<br>${S.players.length ? `${S.players.length} guests checked in.` : ""}</p></div>`;
+    lastTotals = {};
+    return;
+  }
+  stage.querySelector(".tv-empty")?.remove();
+  const rows = standings(S);
+  const h = stage.clientHeight || window.innerHeight * 0.6;
+  const gap = Math.max(8, h * 0.025);
+  const rowH = Math.min((h - gap * (rows.length - 1)) / rows.length, window.innerHeight * 0.17);
+  const present = new Set();
+  const sw = S.sweater && S.sweater.pid ? teamOf(S, S.sweater.pid) : null;
+  rows.forEach((r, i) => {
+    const t = r.team;
+    present.add(t.id);
+    let el = stage.querySelector(`[data-tid="${t.id}"]`);
+    if (!el) {
+      el = document.createElement("div");
+      el.dataset.tid = t.id;
+      el.innerHTML = `<div class="rk"></div><div class="mid"><div class="tn"></div><div class="who"></div></div><div class="tot"></div>`;
+      el.style.top = i * (rowH + gap) + "px";
+      stage.appendChild(el);
+    }
+    el.className = `tv-team c-${t.color}`;
+    el.style.height = rowH + "px";
+    el.style.top = i * (rowH + gap) + "px";
+    const rk = el.querySelector(".rk");
+    rk.className = "rk" + (r.total > 0 && r.rank <= 3 ? " m" + r.rank : "");
+    rk.textContent = ordinal(r.rank);
+    el.querySelector(".tn").innerHTML = esc(t.name) + (sw && sw.id === t.id ? `<span class="sweater">🧶 Ugliest Sweater: ${esc(playerName(S, S.sweater.pid))}</span>` : "");
+    el.querySelector(".who").textContent = t.players.map((pid) => playerName(S, pid)).join(" · ");
+    const tot = el.querySelector(".tot");
+    if (tot.textContent !== String(r.total)) {
+      tot.textContent = r.total;
+      if (!first && lastTotals[t.id] !== undefined && lastTotals[t.id] !== r.total) {
+        tot.classList.remove("bump");
+        void tot.offsetWidth;
+        tot.classList.add("bump");
+      }
+    }
+    lastTotals[t.id] = r.total;
+  });
+  stage.querySelectorAll("[data-tid]").forEach((el) => { if (!present.has(el.dataset.tid)) el.remove(); });
+}
+
+function renderDraft() {
+  const stage = $("#stage");
+  const seenKey = `tg:draft:${id}`;
+  const animate = !first || Number(sessionStorage.getItem(seenKey)) !== S.draftId;
+  const key = S.draftId + ":" + S.teams.map((t) => t.name + t.color + t.players.join()).join("|");
+  if (stage.dataset.key === key) return;
+  const fresh = stage.dataset.draft !== String(S.draftId);
+  stage.dataset.key = key;
+  stage.dataset.draft = S.draftId;
+  stage.style.gridTemplateColumns = `repeat(${S.teams.length}, 1fr)`;
+  const order = S.draftOrder || [];
+  stage.innerHTML = S.teams.map((t) => `<div class="col c-${esc(t.color)}"><h2>${esc(t.name)}</h2>${t.players.map((pid) => {
+    const i = order.indexOf(pid);
+    const delay = animate && fresh && i >= 0 ? (0.6 + i * 0.7).toFixed(2) : null;
+    return `<div class="p${delay ? " pop" : ""}" data-delay="${delay || ""}">${esc(playerName(S, pid))}</div>`;
+  }).join("")}</div>`).join("");
+  stage.querySelectorAll("[data-delay]").forEach((el) => { if (el.dataset.delay) el.style.animationDelay = el.dataset.delay + "s"; });
+  sessionStorage.setItem(seenKey, S.draftId);
+}
+
+function renderFinal() {
+  const stage = $("#stage");
+  const rows = standings(S);
+  const key = JSON.stringify([rows.map((r) => [r.team.id, r.total, r.rank]), S.sweater, S.order, S.teams.map((t) => t.name)]);
+  if (stage.dataset.key === key) return;
+  stage.dataset.key = key;
+  const spot = (r, p) => r ? `<div class="spot p${p} c-${esc(r.team.color)}">
+      <div class="medal">${ordinal(r.rank)}</div>
+      <div class="tn">${esc(r.team.name)}</div>
+      <div class="who">${esc(r.team.players.map((pid) => playerName(S, pid)).join(" · "))}</div>
+      <div class="block">${r.total}</div></div>` : `<div></div>`;
+  const sw = S.sweater && S.sweater.pid ? playerName(S, S.sweater.pid) : null;
+  const order = S.order || [];
+  stage.innerHTML = `
+    <div class="podium">${spot(rows[1], 2)}${spot(rows[0], 1)}${spot(rows[2], 3)}</div>
+    <div class="final-side">
+      ${sw ? `<div class="trophy"><div class="kicker">🏆 Ugliest Sweater</div><div class="nm">${esc(sw)}</div></div>` : ""}
+      <div class="picks"><h3>🎁 White elephant pick order</h3><ol>${order.map((o) => `<li>${esc(playerName(S, o.pid))}</li>`).join("")}</ol></div>
+    </div>`;
+}
+
+function renderFeed() {
+  const box = $("#feed");
+  for (const f of S.feed || []) {
+    if (seenFeed.has(f.id)) continue;
+    seenFeed.add(f.id);
+    if (first || Date.now() - f.at > 20000) continue;
+    const d = document.createElement("div");
+    d.textContent = f.text;
+    box.appendChild(d);
+    setTimeout(() => d.remove(), 6000);
+    while (box.children.length > 2) box.firstChild.remove();
+  }
+}
+
+function renderOverlay() {
+  const ov = $("#overlay");
+  const d = S.dice;
+  if (!d) { ov.innerHTML = ""; lastDice = 0; return; }
+  if (d.id === lastDice) return;
+  lastDice = d.id;
+  // On first load, only show a roll that just happened.
+  if (first && Date.now() - d.at > 15000) return;
+  clearTimeout(overlayTimer);
+  const label = d.label ? `<div class="label">${esc(d.label)}</div>` : `<div class="label">${d.kind === "pick" ? "Fate picks…" : "The dice decide…"}</div>`;
+  if (d.kind === "pick") {
+    ov.innerHTML = `<div class="tv-overlay">${label}<div class="pick" id="pickname"></div></div>`;
+    const el = $("#pickname");
+    let n = 0;
+    const steps = 18;
+    const spin = () => {
+      if (n < steps) {
+        el.textContent = d.pool[Math.floor(Math.random() * d.pool.length)];
+        n++;
+        setTimeout(spin, 60 + n * 12);
+      } else {
+        el.textContent = d.result;
+        el.classList.add("landed");
+      }
+    };
+    spin();
+  } else {
+    const doubles = d.faces.length > 1 && d.faces.every((f) => f === d.faces[0]);
+    ov.innerHTML = `<div class="tv-overlay">${label}<div class="dice" id="dice">${d.faces.map(() => dieHTML(1 + Math.floor(Math.random() * d.sides), d.sides, "rolling")).join("")}</div><div class="sum" id="sum"></div></div>`;
+    let ticks = 0;
+    const roll = setInterval(() => {
+      ticks++;
+      if (ticks < 12) {
+        $("#dice").innerHTML = d.faces.map(() => dieHTML(1 + Math.floor(Math.random() * d.sides), d.sides, "rolling")).join("");
+      } else {
+        clearInterval(roll);
+        $("#dice").innerHTML = d.faces.map((f) => dieHTML(f, d.sides, doubles ? "doubles" : "")).join("");
+        const total = d.faces.reduce((a, b) => a + b, 0);
+        $("#sum").textContent = doubles ? `DOUBLES! (${total})` : d.faces.length > 1 ? `Total ${total}` : "";
+      }
+    }, 130);
+  }
+  overlayTimer = setTimeout(() => { ov.innerHTML = ""; }, 14000);
+}
+
+window.addEventListener("resize", () => { if (S && mode === "board") renderBoard(); });
+
+follow(id, (s) => {
+  if (!s) { $("#title").textContent = "No party here. Check the link."; return; }
+  S = s;
+  render();
+}, 1500);

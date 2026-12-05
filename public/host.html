@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Host · Trivial Garden</title>
+<meta name="theme-color" content="#fbf5e6">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css?v=1">
+</head>
+<body>
+<div class="host">
+  <header class="host-top">
+    <h1 id="title">Loading…</h1>
+    <span id="saving" class="saving"></span>
+    <button id="undo" class="btn btn-sm" type="button">↶ Undo</button>
+  </header>
+
+  <div id="nokey" class="card stack hidden">
+    <h2>This phone isn't the host</h2>
+    <p>Open the <b>host link</b> on this phone (the one with <code>#k=</code> at the end). You can copy it from the host phone under <b>Finale → Links</b>.</p>
+    <p><a id="nokey-view" class="btn" href="#">See the standings instead</a></p>
+  </div>
+
+  <main id="app" class="hidden">
+    <!-- SCORE -->
+    <section data-tab="score" class="stack">
+      <div id="mini" class="mini-standings"></div>
+      <div id="current"></div>
+      <div class="card stack">
+        <div class="row"><h2 class="grow">Events</h2></div>
+        <div id="events"></div>
+        <form id="add-event" class="row">
+          <input id="event-name" class="input grow" maxlength="40" placeholder="New event, e.g. Candy cane hunt" autocomplete="off">
+          <button class="btn btn-go" type="submit">Add</button>
+        </form>
+        <div class="suggest" id="suggest"></div>
+      </div>
+    </section>
+
+    <!-- TEAMS -->
+    <section data-tab="teams" class="stack hidden">
+      <form id="add-guests" class="card stack">
+        <h2>Guests <span id="guest-count" class="muted"></span></h2>
+        <textarea id="guest-names" class="input" placeholder="Type names, one per line or with commas"></textarea>
+        <button class="btn btn-go" type="submit">Add guests</button>
+        <div id="guests" class="row wrap"></div>
+      </form>
+      <div class="card stack">
+        <h2>Draft teams</h2>
+        <div class="row">
+          <select id="team-count" class="input grow"></select>
+          <button id="draft" class="btn btn-red" type="button">🎲 Draft</button>
+        </div>
+        <p id="draft-hint" class="muted m0">Shuffles everyone into teams and shows it on the TV.</p>
+      </div>
+      <div id="teams" class="stack"></div>
+      <button id="add-team" class="btn" type="button">+ Add a team</button>
+    </section>
+
+    <!-- FATE -->
+    <section data-tab="fate" class="stack hidden">
+      <div class="card stack">
+        <h2>Roll dice on the TV</h2>
+        <div class="row">
+          <select id="dice-count" class="input grow" aria-label="How many dice">
+            <option value="1">1 die</option><option value="2" selected>2 dice</option><option value="3">3 dice</option><option value="4">4 dice</option><option value="5">5 dice</option><option value="6">6 dice</option>
+          </select>
+          <select id="dice-sides" class="input grow" aria-label="Sides">
+            <option value="6" selected>d6</option><option value="4">d4</option><option value="8">d8</option><option value="10">d10</option><option value="12">d12</option><option value="20">d20</option>
+          </select>
+        </div>
+        <input id="dice-label" class="input" maxlength="40" placeholder="Label (optional), e.g. Saran wrap ball">
+        <button id="roll" class="btn btn-red btn-big" type="button">🎲 Roll</button>
+        <div id="last-roll" class="dice-result muted"></div>
+      </div>
+      <div class="card stack">
+        <h2>Let fate pick</h2>
+        <div class="row wrap">
+          <button class="btn grow" type="button" data-pick="player">A random guest</button>
+          <button class="btn grow" type="button" data-pick="team">A random team</button>
+        </div>
+      </div>
+      <form id="announce" class="card stack">
+        <h2>Banner on the TV</h2>
+        <input id="announce-text" class="input" maxlength="120" placeholder="e.g. Saran wrap ball in 5 minutes! Oven mitts on.">
+        <div class="row"><button class="btn btn-go grow" type="submit">Show</button><button id="announce-clear" class="btn grow" type="button">Clear</button></div>
+      </form>
+      <button id="clear-dice" class="btn" type="button">Clear dice off the TV</button>
+    </section>
+
+    <!-- FINALE -->
+    <section data-tab="finale" class="stack hidden">
+      <div class="card stack">
+        <h2>🧶 Ugliest Sweater</h2>
+        <select id="sweater-pid" class="input"></select>
+        <div class="row"><label for="sweater-pts" class="grow">Bonus points for their team</label><input id="sweater-pts" class="input" type="number" inputmode="numeric" value="5" min="0" max="999"></div>
+        <div class="row"><button id="sweater-go" class="btn btn-gold grow" type="button">Crown them</button><button id="sweater-clear" class="btn" type="button">Clear</button></div>
+        <p id="sweater-now" class="muted m0"></p>
+      </div>
+      <div class="card stack">
+        <h2>🏅 Medals</h2>
+        <button id="show-final" class="btn btn-gold btn-big" type="button">Show medals on the TV</button>
+        <button id="show-board" class="btn" type="button">Back to the leaderboard</button>
+        <p id="ties" class="muted m0"></p>
+        <button id="rolloff" class="btn btn-red hidden" type="button">🎲 Settle ties with a dice roll-off</button>
+        <h3>White elephant pick order</h3>
+        <p class="muted m0">Winning team picks first. Order inside a team is shuffled.</p>
+        <ol id="order" class="order-list"></ol>
+        <button id="reorder" class="btn btn-sm" type="button">Shuffle the order again</button>
+      </div>
+      <div class="card stack">
+        <h2>Links</h2>
+        <div><b>TV</b> (open on the TV or a laptop plugged into it)<div id="link-tv" class="linkbox"></div></div>
+        <div class="row"><button class="btn btn-sm" type="button" data-copy="tv">Copy</button><a id="open-tv" class="btn btn-sm" target="_blank" rel="noopener">Open</a></div>
+        <div><b>Guests</b> (standings + dice on their phones)<div id="link-view" class="linkbox"></div></div>
+        <div class="row"><button class="btn btn-sm" type="button" data-copy="view">Copy</button></div>
+        <div><b>Host</b> (secret: anyone with this can change scores)</div>
+        <div class="row"><button class="btn btn-sm" type="button" data-copy="host">Copy host link</button></div>
+      </div>
+      <form id="settings" class="card stack">
+        <h2>Settings</h2>
+        <label for="set-title"><b>Party name</b></label>
+        <input id="set-title" class="input" maxlength="80">
+        <label for="set-places"><b>Points for 1st, 2nd, 3rd, 4th…</b></label>
+        <input id="set-places" class="input" placeholder="5, 3, 2, 1" inputmode="numeric">
+        <button class="btn btn-go" type="submit">Save settings</button>
+      </form>
+      <button id="backup" class="btn" type="button">Download a backup of the scores</button>
+    </section>
+  </main>
+</div>
+
+<nav class="tabs hidden" id="tabs" role="tablist">
+  <button type="button" role="tab" data-tab="score" aria-selected="true"><span>🏆</span>Score</button>
+  <button type="button" role="tab" data-tab="teams"><span>🎅</span>Teams</button>
+  <button type="button" role="tab" data-tab="fate"><span>🎲</span>Dice</button>
+  <button type="button" role="tab" data-tab="finale"><span>🏅</span>Finale</button>
+</nav>
+<script type="module" src="/host.js?v=1"></script>
+</body>
+</html>
