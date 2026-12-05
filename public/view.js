@@ -1,4 +1,4 @@
-import { $, esc, partyId, follow, toast, clock, fmtTime } from "/common.js";
+import { $, esc, partyId, follow, toast, fmtTime, timerValue } from "/common.js";
 import { standings, teamOf, playerName, ordinal } from "/shared.js";
 
 const id = partyId();
@@ -75,7 +75,7 @@ function renderGame() {
   if (!cur) { box.innerHTML = ""; return; }
   let body = "";
   if (!g) body = `<p class="m0">${cur.kind === "relay" ? "Get ready! Your first player gets picked when the host hits start." : "Waiting for the host to say go."}</p>`;
-  else if (run && run.finishedAt) body = `<div class="big-done">🏁 ${esc(t.name)} finished <b>${ordinal(run.place)}</b> in ${fmtTime((run.finishedAt - g.startAt) / 1000, true)}</div>`;
+  else if (run && run.finishedAt) body = `<div class="big-done">🏁 ${esc(t.name)} finished <b>${ordinal(run.place)}</b> in ${fmtTime((run.ms != null ? run.ms : run.finishedAt - g.startAt) / 1000, true)}</div>`;
   else if (g.relay && run && run.up && !g.endAt) {
     const me = run.up === pid;
     body = `<div class="g-phone"><div class="kicker">${run.done.length ? "Up now" : "First up"} · turn ${run.done.length + 1} of ${run.turns}</div>
@@ -90,8 +90,8 @@ function renderGame() {
 function tickClock() {
   const el = document.getElementById("pclock");
   if (!el || !S) return;
-  const g = S.game && S.game.eid === S.current ? S.game : null;
-  el.textContent = g && g.startAt ? fmtTime(((g.endAt || clock.now()) - g.startAt) / 1000, true) : "";
+  const t = S.timer;
+  el.textContent = t ? fmtTime(timerValue(t), !t.seconds) : "";
 }
 setInterval(tickClock, 500);
 let turning = false;

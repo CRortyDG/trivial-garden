@@ -198,6 +198,9 @@ textarea.input { min-height: 90px; resize: vertical; }
 .g-status { margin: .6vh 0 0; font-size: 1.4vw; color: var(--berry-soft); }
 .g-clock { font-family: var(--serif); font-weight: 900; font-size: 7vw; line-height: 1; font-variant-numeric: tabular-nums; background: var(--ink); color: var(--snow); border: .35vw solid var(--gold); border-radius: var(--radius); padding: .6vh 2vw; }
 .g-clock.idle { opacity: .45; }
+.g-clock .tl { display: block; font-family: var(--sans); font-size: 1vw; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); text-align: center; min-height: 1.2em; }
+.g-clock.low, .g-clock.done { background: var(--berry); }
+.g-clock.done { animation: flash .5s steps(2) 8; }
 .g-clock.stopped { background: var(--gold); color: var(--ink); border-color: var(--ink); }
 .g-teams { flex: 1; display: grid; gap: 1.5vw; margin-top: 2.4vh; align-items: stretch; min-height: 0; }
 .g-team { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 1vh; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-top: 1.4vw solid var(--team); border-radius: var(--radius); box-shadow: 5px 5px 0 var(--ink); padding: 1.6vh 1vw; min-width: 0; }
@@ -323,3 +326,4 @@ textarea.input { min-height: 90px; resize: vertical; }
 .check input { width: 20px; height: 20px; accent-color: var(--pine); }
 .door-card { border-color: var(--berry); background: var(--berry-soft); }
 .turn-row .dot { display: inline-block; vertical-align: -2px; margin-right: 6px; }
+.g-clock.stopped .tl { color: var(--ink); }
