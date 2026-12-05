@@ -2,6 +2,7 @@
 // plus the last 40 versions so the host can undo.
 import { DurableObject } from "cloudflare:workers";
 import { apply, blankState } from "./ops.js";
+import { teamOf } from "../public/shared.js";
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store", "x-now": String(Date.now()) } });
@@ -46,6 +47,8 @@ export class Party extends DurableObject {
     if (!this.state) return json({ error: "No such party" }, 404);
 
     if (what === "vote" && request.method === "POST") return this.castVote(request);
+    if (what === "knock" && request.method === "POST") return this.knock(request);
+    if (what === "turn" && request.method === "POST") return this.turn(request);
 
     if (what === "state") {
       const since = Number(url.searchParams.get("rev"));
@@ -92,6 +95,58 @@ export class Party extends DurableObject {
     }
 
     return json({ error: "Not found" }, 404);
+  }
+
+  // Save a change made from a guest's phone. undoable: the host can undo it like their own changes.
+  async commit(next, undoable) {
+    next.rev = this.state.rev + 1;
+    next.updated = Date.now();
+    const put = { state: next };
+    if (undoable) {
+      const history = (await this.ctx.storage.get("history")) || [];
+      history.push(this.state);
+      if (history.length > HISTORY) history.splice(0, history.length - HISTORY);
+      put.history = history;
+    }
+    await this.ctx.storage.put(put);
+    this.state = next;
+  }
+
+  async body(request) {
+    try { return await request.json(); } catch { return null; }
+  }
+
+  // A guest at the door. Their phone keeps a secret token; the public state only ever shows a door id (kid).
+  async knock(request) {
+    const b = await this.body(request);
+    const token = String((b && b.token) || "");
+    if (token.length < 16 || token.length > 80) return json({ error: "Bad request" }, 400);
+    const knocks = (await this.ctx.storage.get("knocks")) || {};
+    const had = knocks[token];
+    if (had && (this.state.seated[had] || this.state.door.some((d) => d.kid === had)) && !b.again) return json({ ok: true, kid: had });
+    if (!had && Object.keys(knocks).length >= 400) return json({ error: "Too many phones for one party." }, 400);
+    const kid = Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, "0")).join("");
+    let next;
+    try { next = apply(this.state, { type: "knock", kid, name: b.name }); } catch (e) { return json({ error: e.message }, 400); }
+    knocks[token] = kid;
+    await this.ctx.storage.put("knocks", knocks);
+    await this.commit(next, false);
+    return json({ ok: true, kid, state: next });
+  }
+
+  // "Player done" from a teammate's phone.
+  async turn(request) {
+    const b = await this.body(request);
+    const knocks = (await this.ctx.storage.get("knocks")) || {};
+    const kid = knocks[String((b && b.token) || "")];
+    const pid = kid && this.state.seated[kid];
+    if (!pid) return json({ error: "You're not checked in yet." }, 403);
+    const team = teamOf(this.state, pid);
+    if (!team) return json({ error: "You're not on a team yet." }, 400);
+    let next;
+    try { next = apply(this.state, { type: "turnDone", tid: team.id, expect: String(b.expect || "") }); } catch (e) { return json({ error: e.message, state: this.state }, 400); }
+    await this.commit(next, true);
+    return json({ ok: true, state: next });
   }
 
   // Guests' ugly sweater votes: one per phone and one per guest name; voting again from the same phone replaces it.

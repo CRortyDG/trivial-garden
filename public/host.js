@@ -1,4 +1,4 @@
-import { $, esc, partyId, follow, toast, copy, qrSVG, timerValue, fmtTime } from "/common.js";
+import { $, esc, partyId, follow, toast, copy, qrSVG, timerValue, fmtTime, clock } from "/common.js";
 import { standings, totals, teamOf, playerName, ordinal, TEAM_COLORS } from "/shared.js";
 
 const id = partyId();
@@ -81,8 +81,11 @@ const SUGGEST = ["Bonus points", "Penalty box", "Candy cane hunt", "Minute to wi
 
 function render() {
   if (!S) return;
+  S.door = S.door || [];
+  S.seated = S.seated || {};
   $("#title").textContent = S.title;
   document.title = "Host · " + S.title;
+  renderDoor();
   renderScore();
   renderTeams();
   renderFate();
@@ -93,6 +96,45 @@ function render() {
 function teamLabel(t) {
   return `<span class="dot c-${esc(t.color)}"></span>${esc(t.name)}`;
 }
+
+function renderDoor() {
+  const box = $("#door");
+  box.innerHTML = S.door.length
+    ? `<div class="card stack door-card"><div class="row"><h2 class="grow"><span class="door-pulse">🚪</span> At the door (${S.door.length})</h2>${S.door.length > 1 ? `<button class="btn btn-sm btn-go" data-act="admitall">Let all in</button>` : ""}</div>
+      <div>${S.door.map((d) => {
+        const claim = S.players.find((p) => p.name.toLowerCase() === d.name.toLowerCase() && !Object.values(S.seated).includes(p.id));
+        return `<div class="door-row"><b class="grow">${esc(d.name)}${claim ? ` <span class="muted">(on your list)</span>` : ""}</b><button class="btn btn-sm btn-go" data-act="admit" data-kid="${esc(d.kid)}">Let in</button><button class="btn btn-sm" data-act="deny" data-kid="${esc(d.kid)}" aria-label="Turn ${esc(d.name)} away">✕</button></div>`;
+      }).join("")}</div></div>`
+    : "";
+  $("#door-ask").classList.toggle("btn-go", S.doorMode !== "open");
+  $("#door-open").classList.toggle("btn-go", S.doorMode === "open");
+}
+
+// Controls for the game screen on the current event: start, turns, finishes.
+function gameControls(cur) {
+  const g = S.game && S.game.eid === cur.id ? S.game : null;
+  const relay = cur.kind === "relay";
+  if (!g) {
+    return `<button class="btn btn-red btn-big" data-act="gstart">▶ ${relay ? "Start game" : "Start the clock"}</button>
+      <p class="muted m0">${relay ? "Picks each team's first player at random and starts the clock on the TV. Teams tap Done on a phone, then the next player is picked." : "Starts the clock on the TV. Tap 🏁 as each team finishes."}</p>`;
+  }
+  const rows = S.teams.map((t) => {
+    const run = g.teams[t.id];
+    if (run && run.finishedAt) return `<div class="turn-row c-${esc(t.color)}"><div>${teamLabel(t)}</div><div class="up">🏁 ${ordinal(run.place)} · ${fmtTime((run.finishedAt - g.startAt) / 1000, true)}</div></div>`;
+    if (g.endAt) return `<div class="turn-row c-${esc(t.color)}"><div>${teamLabel(t)}</div><div class="muted">didn't finish</div></div>`;
+    if (g.relay && run && run.up) return `<div class="turn-row c-${esc(t.color)}"><div>${teamLabel(t)}<div class="up">Up: ${esc(playerName(S, run.up))} <span class="muted">(${run.done.length + 1}/${run.turns})</span></div></div><button class="btn btn-sm" data-act="gturn" data-tid="${t.id}" data-up="${esc(run.up)}">✓ Done</button></div>`;
+    return `<div class="turn-row c-${esc(t.color)}"><div>${teamLabel(t)}</div><button class="btn btn-sm" data-act="gfinish" data-tid="${t.id}">🏁 Finished</button></div>`;
+  }).join("");
+  return `<div class="row"><div class="grow kicker">${g.endAt ? "Game over" : "Game on"}</div><div class="phone-clock" id="hclock"></div></div>${rows}
+    <div class="row wrap">${g.endAt ? "" : `<button class="btn btn-sm grow" data-act="gend">■ Stop clock</button>`}<button class="btn btn-sm grow" data-act="greset">↺ Reset game</button></div>`;
+}
+function tickHostClock() {
+  const el = document.getElementById("hclock");
+  if (!el || !S) return;
+  const g = S.game && S.game.eid === S.current ? S.game : null;
+  el.textContent = g && g.startAt ? fmtTime(((g.endAt || clock.now()) - g.startAt) / 1000, true) : "";
+}
+setInterval(tickHostClock, 500);
 
 function renderScore() {
   const rows = standings(S);
@@ -110,9 +152,10 @@ function renderScore() {
     const nPlaces = Math.min(S.teams.length, S.placePoints.length);
     const places = cur.places || {};
     cardEl.innerHTML = `<div class="card">
-      <div class="row"><div class="grow"><div class="kicker">Now playing</div><h2>${esc(cur.name)}</h2></div>
+      <div class="row"><div class="grow"><div class="kicker">Now playing${cur.kind === "relay" ? " · relay" : ""}</div><h2>${esc(cur.name)}</h2></div>
       <button class="btn btn-sm btn-go" data-act="done" data-eid="${cur.id}">✓ Done</button></div>
-      <p class="muted m0">Tap a place (${S.placePoints.slice(0, nPlaces).map((p, i) => ordinal(i + 1) + " = " + p).join(", ")}) or add points.</p>
+      <div class="stack game-ctl">${gameControls(cur)}</div>
+      <p class="muted m0">Adjust: tap a place (${S.placePoints.slice(0, nPlaces).map((p, i) => ordinal(i + 1) + " = " + p).join(", ")}) or add points.</p>
       ${S.teams.map((t) => {
         const pts = Number(cur.scores[t.id]) || 0;
         return `<div class="team-row c-${esc(t.color)}">
@@ -134,13 +177,14 @@ function renderScore() {
           return t ? `${esc(t.name.split(" ").slice(-1)[0])} ${v}` : "";
         }).filter(Boolean).join(" · ");
         return `<div class="event-row ${e.done ? "done" : ""} ${S.current === e.id ? "current" : ""}">
-          <div class="ename">${esc(e.name)}${sum ? `<div class="muted">${sum}</div>` : ""}</div>
+          <div class="ename">${esc(e.name)}${e.kind === "relay" ? ` <span class="tag">relay</span>` : ""}${sum ? `<div class="muted">${sum}</div>` : ""}</div>
           ${S.current === e.id ? "" : `<button class="btn btn-sm ${e.done ? "" : "btn-go"}" data-act="start" data-eid="${e.id}">${e.done ? "Reopen" : "Start"}</button>`}
           <button class="btn btn-sm" data-act="emenu" data-eid="${e.id}" aria-expanded="${openMenu === e.id}" aria-label="More for ${esc(e.name)}">⋯</button>
         </div>${openMenu === e.id ? `<div class="row wrap event-menu">
           <button class="btn btn-sm" data-act="erename" data-eid="${e.id}">Rename</button>
           <button class="btn btn-sm" data-act="eup" data-eid="${e.id}" ${i === 0 ? "disabled" : ""}>↑</button>
           <button class="btn btn-sm" data-act="edown" data-eid="${e.id}" ${i === S.events.length - 1 ? "disabled" : ""}>↓</button>
+          <button class="btn btn-sm" data-act="ekind" data-eid="${e.id}">${e.kind === "relay" ? "Turn relay off" : "Make it a relay"}</button>
           <button class="btn btn-sm" data-act="etoggle" data-eid="${e.id}">${e.done ? "Not done" : "Mark done"}</button>
           <button class="btn btn-sm" data-act="eclear" data-eid="${e.id}">Clear points</button>
           <button class="btn btn-sm btn-red" data-act="edel" data-eid="${e.id}">Delete</button></div>` : ""}`;
@@ -281,6 +325,9 @@ function renderFinale() {
   $("#link-tv").textContent = links.tv;
   $("#open-tv").href = links.tv;
   $("#link-view").textContent = links.view;
+  $("#link-code").textContent = id.toUpperCase();
+  $("#join-code").textContent = id.toUpperCase();
+  $("#join-host").textContent = location.host;
   if (document.activeElement !== $("#set-title")) $("#set-title").value = S.title;
   if (document.activeElement !== $("#set-places")) $("#set-places").value = S.placePoints.join(", ");
 }
@@ -297,7 +344,17 @@ document.addEventListener("click", async (e) => {
     const ev = S.events.find((x) => x.id === eid);
     if (ev && ev.done) await op("eventDone", { eid, done: false });
     op("current", { eid });
-  } else if (act === "suggest") op("addEvent", { name: b.dataset.name, makeCurrent: false });
+  } else if (act === "gstart") op("gameStart");
+  else if (act === "gturn") op("turnDone", { tid, expect: b.dataset.up });
+  else if (act === "gfinish") op("teamFinish", { tid });
+  else if (act === "gend") op("gameEnd");
+  else if (act === "greset") { if (confirm("Reset this game? Its places and the clock are cleared when you start again.")) op("gameReset"); }
+  else if (act === "admit") op("admit", { kid: b.dataset.kid });
+  else if (act === "admitall") op("admitAll");
+  else if (act === "deny") op("deny", { kid: b.dataset.kid });
+  else if (act === "doormode") op("doorMode", { mode: b.dataset.mode });
+  else if (act === "ekind") { const ev = S.events.find((x) => x.id === eid); op("eventKind", { eid, kind: ev.kind === "relay" ? "score" : "relay" }); }
+  else if (act === "suggest") op("addEvent", { name: b.dataset.name, makeCurrent: false });
   else if (act === "emenu") { openMenu = openMenu === eid ? null : eid; renderScore(); }
   else if (act === "erename") { const ev = S.events.find((x) => x.id === eid); const n = prompt("Event name", ev.name); if (n && n.trim()) op("renameEvent", { eid, name: n }); }
   else if (act === "eup") op("moveEvent", { eid, dir: -1 });
@@ -340,7 +397,7 @@ $("#add-event").addEventListener("submit", async (e) => {
   e.preventDefault();
   const name = $("#event-name").value.trim();
   if (!name) return;
-  if (await op("addEvent", { name, makeCurrent: true })) $("#event-name").value = "";
+  if (await op("addEvent", { name, makeCurrent: true, kind: $("#event-relay").checked ? "relay" : "score" })) { $("#event-name").value = ""; $("#event-relay").checked = false; }
 });
 
 $("#add-guests").addEventListener("submit", async (e) => {

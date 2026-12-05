@@ -28,3 +28,11 @@ $("#new").addEventListener("submit", async (e) => {
     btn.disabled = false;
   }
 });
+
+// Join with the code shown on the TV.
+$("#join").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const code = $("#code").value.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!/^[a-z0-9]{6}$/.test(code)) return toast("Party codes are 6 letters and numbers", true);
+  location.href = `/p/${code}`;
+});
