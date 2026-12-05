@@ -101,3 +101,73 @@ test("timer and trivia", () => {
   assert.ok(s.trivia.showing.revealed);
   assert.throws(() => apply(s, { type: "triviaAdd", q: "  " }, rand));
 });
+
+test("door: knock, let in claims a typed name, others go to the smallest team", () => {
+  let s = party();
+  s = apply(s, { type: "knock", kid: "k1", name: "ann" }, rand);
+  assert.equal(s.door.length, 1);
+  s = apply(s, { type: "admit", kid: "k1" }, rand);
+  assert.equal(s.door.length, 0);
+  assert.equal(s.players.find((p) => p.id === s.seated.k1).name, "Ann");
+  assert.equal(s.players.length, 12);
+  s = apply(s, { type: "knock", kid: "k2", name: "Newbie" }, rand);
+  s = apply(s, { type: "admit", kid: "k2" }, rand);
+  assert.equal(s.players.length, 13);
+  assert.ok(s.teams.some((t) => t.players.includes(s.seated.k2)));
+  // A second "Ann" doesn't steal the first one's seat.
+  s = apply(s, { type: "knock", kid: "k3", name: "Ann" }, rand);
+  s = apply(s, { type: "admit", kid: "k3" }, rand);
+  assert.notEqual(s.seated.k3, s.seated.k1);
+  assert.equal(s.players.find((p) => p.id === s.seated.k3).name, "Ann 2");
+  s = apply(s, { type: "doorMode", mode: "open" }, rand);
+  s = apply(s, { type: "knock", kid: "k4", name: "Walk In" }, rand);
+  assert.ok(s.seated.k4);
+});
+
+test("relay: everyone goes once in a random order, first team done gets 1st", () => {
+  let s = party();
+  s = apply(s, { type: "current", eid: "e2" }, rand); // Cookie face, a relay
+  s = apply(s, { type: "gameStart" }, rand);
+  const [a, b] = s.teams;
+  const seen = [];
+  for (let i = 0; i < 3; i++) {
+    const up = s.game.teams[a.id].up;
+    assert.ok(a.players.includes(up));
+    assert.ok(!seen.includes(up));
+    seen.push(up);
+    s = apply(s, { type: "turnDone", tid: a.id, expect: up }, rand);
+  }
+  assert.equal(s.game.teams[a.id].place, 1);
+  assert.equal(s.events[1].scores[a.id], 5);
+  // A stale double tap is refused.
+  const up = s.game.teams[b.id].up;
+  s = apply(s, { type: "turnDone", tid: b.id, expect: up }, rand);
+  assert.throws(() => apply(s, { type: "turnDone", tid: b.id, expect: up }, rand));
+});
+
+test("relay: a smaller team takes the same number of turns, never the same person twice in a row", () => {
+  let s = party();
+  s = apply(s, { type: "addPlayers", names: "Max" }, rand); // one team now has 4
+  s = apply(s, { type: "current", eid: "e1" }, rand);
+  s = apply(s, { type: "gameStart" }, rand);
+  const small = s.teams.find((t) => t.players.length === 3);
+  let last = null;
+  for (let i = 0; i < 4; i++) {
+    const up = s.game.teams[small.id].up;
+    assert.notEqual(up, last);
+    last = up;
+    s = apply(s, { type: "turnDone", tid: small.id, expect: up }, rand);
+  }
+  assert.equal(s.game.teams[small.id].place, 1);
+});
+
+test("plain event: teams finish in order, game ends when all are done", () => {
+  let s = party();
+  s = apply(s, { type: "current", eid: "e3" }, rand);
+  s = apply(s, { type: "gameStart" }, rand);
+  assert.equal(s.game.relay, false);
+  for (const t of s.teams) s = apply(s, { type: "teamFinish", tid: t.id }, rand);
+  assert.deepEqual(s.teams.map((t) => s.game.teams[t.id].place), [1, 2, 3, 4]);
+  assert.ok(s.game.endAt);
+  assert.deepEqual(s.teams.map((t) => s.events[2].scores[t.id]), [5, 3, 2, 1]);
+});

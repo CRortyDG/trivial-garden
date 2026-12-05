@@ -6,6 +6,8 @@
 //   /api/new               make a party (returns id + host key)
 //   /api/p/<id>/state      read (public)
 //   /api/p/<id>/op         change (host key in a header)
+//   /api/p/<id>/knock      a guest asks to join (the host lets them in)
+//   /api/p/<id>/turn       a checked-in guest says their team's player is done
 import { Party } from "./party.js";
 
 export { Party };
@@ -76,7 +78,7 @@ export default {
       return json({ id, key });
     }
 
-    m = path.match(/^\/api\/p\/([^/]+)\/(state|op|check|vote)$/);
+    m = path.match(/^\/api\/p\/([^/]+)\/(state|op|check|vote|knock|turn)$/);
     if (m) {
       if (!ID_RE.test(m[1])) return json({ error: "No such party" }, 404);
       if (m[2] !== "state" && (await limited(env, request, "OP_LIMIT"))) return json({ error: "Slow down a little." }, 429);

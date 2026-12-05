@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#fbf5e6">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/icon.svg">
-<link rel="stylesheet" href="/style.css?v=4">
+<link rel="stylesheet" href="/style.css?v=5">
 </head>
 <body>
 <div class="host">
@@ -24,6 +24,7 @@
   </div>
 
   <main id="app" class="hidden">
+    <div id="door"></div>
     <!-- SCORE -->
     <section data-tab="score" class="stack">
       <div id="mini" class="mini-standings"></div>
@@ -31,9 +32,12 @@
       <div class="card stack">
         <div class="row"><h2 class="grow">Events</h2></div>
         <div id="events"></div>
-        <form id="add-event" class="row">
-          <input id="event-name" class="input grow" maxlength="40" placeholder="New event, e.g. Candy cane hunt" autocomplete="off">
-          <button class="btn btn-go" type="submit">Add</button>
+        <form id="add-event" class="stack">
+          <div class="row">
+            <input id="event-name" class="input grow" maxlength="40" placeholder="New event, e.g. Candy cane hunt" autocomplete="off">
+            <button class="btn btn-go" type="submit">Add</button>
+          </div>
+          <label class="check"><input id="event-relay" type="checkbox"> Take turns (relay: one player at a time, picked at random)</label>
         </form>
         <div class="suggest" id="suggest"></div>
       </div>
@@ -41,6 +45,15 @@
 
     <!-- TEAMS -->
     <section data-tab="teams" class="stack hidden">
+      <div class="card stack">
+        <h2>🚪 Joining</h2>
+        <p class="m0">Guests go to <b id="join-host"></b> and type <b id="join-code" class="code-chip"></b>, or scan the code on the TV.</p>
+        <div class="row wrap">
+          <button class="btn grow" type="button" data-act="doormode" data-mode="ask" id="door-ask">Ask me first</button>
+          <button class="btn grow" type="button" data-act="doormode" data-mode="open" id="door-open">Let anyone in</button>
+        </div>
+        <p class="muted m0">Typed-in names below get claimed when that guest joins with the same name.</p>
+      </div>
       <form id="add-guests" class="card stack">
         <h2>Guests <span id="guest-count" class="muted"></span></h2>
         <textarea id="guest-names" class="input" placeholder="Type names, one per line or with commas"></textarea>
@@ -149,7 +162,7 @@
         <h2>Links</h2>
         <div><b>TV</b> (open on the TV or a laptop plugged into it)<div id="link-tv" class="linkbox"></div></div>
         <div class="row"><button class="btn btn-sm" type="button" data-copy="tv">Copy</button><a id="open-tv" class="btn btn-sm" target="_blank" rel="noopener">Open</a></div>
-        <div><b>Guests</b> (standings + dice on their phones)<div id="link-view" class="linkbox"></div></div>
+        <div><b>Guests</b> (join, standings + dice on their phones). Party code <b id="link-code" class="code-chip"></b><div id="link-view" class="linkbox"></div></div>
         <div class="row"><button class="btn btn-sm" type="button" data-copy="view">Copy</button></div>
         <div id="qr-host" class="qr-host"></div>
         <div><b>Host</b> (secret: anyone with this can change scores)</div>
@@ -175,6 +188,6 @@
   <button type="button" role="tab" data-tab="fate"><span>⏱</span>Timer</button>
   <button type="button" role="tab" data-tab="finale"><span>🏅</span>Finale</button>
 </nav>
-<script type="module" src="/host.js?v=4"></script>
+<script type="module" src="/host.js?v=5"></script>
 </body>
 </html>

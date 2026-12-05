@@ -1,7 +1,9 @@
 // Every change the host can make. Pure: apply(state, op, rand) -> new state or throws.
 import { TEAM_COLORS, TEAM_NAMES, standings, teamOf, playerName, ordinal } from "../public/shared.js";
 
-export const DEFAULT_EVENTS = ["Wrapping relay", "Cookie face", "Saran wrap ball"];
+// kind "relay": everyone on a team takes a turn, in a random order revealed one at a time.
+// kind "score": plain event, the host taps places/points (a game clock still runs on the TV).
+export const DEFAULT_EVENTS = [["Wrapping relay", "relay"], ["Cookie face", "relay"], ["Saran wrap ball", "score"]];
 
 export function blankState(title) {
   return {
@@ -11,7 +13,7 @@ export function blankState(title) {
     players: [],
     teams: [],
     draftId: 0,
-    events: DEFAULT_EVENTS.map((name, i) => ({ id: "e" + (i + 1), name, scores: {}, done: false })),
+    events: DEFAULT_EVENTS.map(([name, kind], i) => ({ id: "e" + (i + 1), name, kind, scores: {}, done: false })),
     nextId: 10,
     current: null,
     placePoints: [5, 3, 2, 1],
@@ -24,6 +26,11 @@ export function blankState(title) {
     feed: [],
     timer: null,
     trivia: { questions: [], showing: null },
+    // The door: guests join from their phone with the party code, the host lets them in.
+    door: [],
+    seated: {},
+    doorMode: "ask",
+    game: null,
   };
 }
 
@@ -54,6 +61,7 @@ export const TRIVIA_PACK = [
 ];
 
 const MAX_PLAYERS = 60;
+const MAX_DOOR = 30;
 const MAX_TEAMS = 10;
 const MAX_EVENTS = 40;
 
@@ -99,9 +107,76 @@ function makeTeam(s, rand) {
   return { id: newId(s, "t"), name: names[0] || "Team " + (s.teams.length + 1), color, players: [] };
 }
 
+const mmss = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
+
+function setPlace(s, e, tm, place) {
+  const after = place ? Number(s.placePoints[place - 1] || 0) : 0;
+  if (after) e.scores[tm.id] = after;
+  else delete e.scores[tm.id];
+  e.places = e.places || {};
+  if (place) e.places[tm.id] = place;
+  else delete e.places[tm.id];
+  return after;
+}
+
+// Put a new guest on the smallest team once teams exist (the host can move them).
+function seatOnTeam(s, pid) {
+  if (!s.teams.length) return;
+  const small = s.teams.slice().sort((a, b) => a.players.length - b.players.length)[0];
+  small.players.push(pid);
+}
+
+// Let a guest in from the door: claims a typed-in guest with the same name, or adds them.
+function admit(s, kid) {
+  const d = s.door.find((x) => x.kid === kid) || fail("They're not at the door any more");
+  s.door = s.door.filter((x) => x !== d);
+  const taken = new Set(Object.values(s.seated));
+  let p = s.players.find((x) => x.name.toLowerCase() === d.name.toLowerCase() && !taken.has(x.id));
+  if (!p) {
+    if (s.players.length >= MAX_PLAYERS) fail("That's a lot of guests. Max " + MAX_PLAYERS);
+    let name = d.name;
+    for (let n = 2; s.players.some((x) => x.name.toLowerCase() === name.toLowerCase()); n++) name = d.name.slice(0, 26) + " " + n;
+    p = { id: newId(s, "p"), name };
+    s.players.push(p);
+    seatOnTeam(s, p.id);
+  }
+  s.seated[kid] = p.id;
+  feed(s, p.name + " is here!");
+  return p;
+}
+
+// The next player up for a relay team: someone who hasn't gone yet, at random.
+// Smaller teams keep going (a random teammate goes again, never twice in a row) so every team takes the same number of turns.
+function nextUp(team, run, rand) {
+  const left = team.players.filter((pid) => !run.done.includes(pid));
+  if (left.length) return left[Math.floor(rand() * left.length)];
+  const last = run.done[run.done.length - 1];
+  const pool = team.players.length > 1 ? team.players.filter((pid) => pid !== last) : team.players;
+  return pool.length ? pool[Math.floor(rand() * pool.length)] : null;
+}
+
+function finishTeam(s, tm, now) {
+  const g = s.game;
+  const run = g.teams[tm.id];
+  if (!run || run.finishedAt) return;
+  run.finishedAt = now;
+  run.up = null;
+  const place = Object.values(g.teams).filter((r) => r.place).length + 1;
+  run.place = place;
+  const e = s.events.find((x) => x.id === g.eid);
+  let pts = 0;
+  if (e) pts = setPlace(s, e, tm, place);
+  feed(s, tm.name + " finished " + ordinal(place) + " in " + mmss(now - g.startAt) + (pts ? " (+" + pts + ")" : ""));
+  if (s.teams.every((t) => !g.teams[t.id] || g.teams[t.id].finishedAt)) g.endAt = now;
+}
+
 export function apply(prev, op, rand = Math.random) {
   const s = structuredClone(prev);
   s.trivia = s.trivia || { questions: [], showing: null };
+  s.door = s.door || [];
+  s.seated = s.seated || {};
+  if (!s.doorMode) s.doorMode = "ask";
+  if (s.game === undefined) s.game = null;
   const t = op && op.type;
   switch (t) {
     case "title":
@@ -118,10 +193,7 @@ export function apply(prev, op, rand = Math.random) {
         const p = { id: newId(s, "p"), name: n };
         s.players.push(p);
         // Latecomer after the draft: put them on the smallest team (host can move them).
-        if (s.teams.length && op.autoTeam !== false) {
-          const small = s.teams.slice().sort((a, b) => a.players.length - b.players.length)[0];
-          small.players.push(p.id);
-        }
+        if (op.autoTeam !== false) seatOnTeam(s, p.id);
       }
       break;
     }
@@ -135,6 +207,13 @@ export function apply(prev, op, rand = Math.random) {
       s.players = s.players.filter((p) => p.id !== op.pid);
       for (const tm of s.teams) tm.players = tm.players.filter((x) => x !== op.pid);
       if (s.sweater && s.sweater.pid === op.pid) s.sweater = null;
+      for (const [k, v] of Object.entries(s.seated)) if (v === op.pid) delete s.seated[k];
+      if (s.game) {
+        for (const tm of s.teams) {
+          const run = s.game.teams[tm.id];
+          if (run && run.up === op.pid) run.up = nextUp(tm, run, rand);
+        }
+      }
       break;
 
     case "draft": {
@@ -197,9 +276,9 @@ export function apply(prev, op, rand = Math.random) {
     case "addEvent": {
       if (s.events.length >= MAX_EVENTS) fail("Max " + MAX_EVENTS + " events");
       const name = clean(op.name, 40) || fail("Give the event a name");
-      const e = { id: newId(s, "e"), name, scores: {}, done: false };
+      const e = { id: newId(s, "e"), name, kind: op.kind === "relay" ? "relay" : "score", scores: {}, done: false };
       s.events.push(e);
-      if (op.makeCurrent !== false) { s.current = e.id; s.tv = "board"; feed(s, "Up next: " + e.name); }
+      if (op.makeCurrent !== false) { s.current = e.id; s.tv = "board"; s.game = null; feed(s, "Up next: " + e.name); }
       break;
     }
 
@@ -211,6 +290,7 @@ export function apply(prev, op, rand = Math.random) {
       const e = getEvent(s, op.eid);
       s.events = s.events.filter((x) => x !== e);
       if (s.current === e.id) s.current = null;
+      if (s.game && s.game.eid === e.id) s.game = null;
       break;
     }
 
@@ -226,10 +306,10 @@ export function apply(prev, op, rand = Math.random) {
     case "current": {
       if (op.eid) {
         const e = getEvent(s, op.eid);
-        if (s.current !== e.id) feed(s, "Up next: " + e.name);
+        if (s.current !== e.id) { feed(s, "Up next: " + e.name); s.game = null; }
         s.current = e.id;
         s.tv = "board";
-      } else s.current = null;
+      } else { s.current = null; s.game = null; }
       break;
     }
 
@@ -252,12 +332,7 @@ export function apply(prev, op, rand = Math.random) {
       const tm = getTeam(s, op.tid);
       const place = int(op.place, 0, 10);
       const before = Number(e.scores[tm.id]) || 0;
-      const after = place ? Number(s.placePoints[place - 1] || 0) : 0;
-      if (after) e.scores[tm.id] = after;
-      else delete e.scores[tm.id];
-      e.places = e.places || {};
-      if (place) e.places[tm.id] = place;
-      else delete e.places[tm.id];
+      const after = setPlace(s, e, tm, place);
       if (place && after !== before) feed(s, tm.name + ": " + ordinal(place) + " in " + e.name + (after ? " (+" + after + ")" : ""));
       break;
     }
@@ -268,6 +343,7 @@ export function apply(prev, op, rand = Math.random) {
       if (e.done) {
         feed(s, e.name + " is in the books");
         if (s.current === e.id) s.current = null;
+        if (s.game && s.game.eid === e.id) s.game = null;
       }
       break;
     }
@@ -440,6 +516,94 @@ export function apply(prev, op, rand = Math.random) {
 
     case "makeOrder":
       s.order = pickOrder(s, rand);
+      break;
+
+    case "eventKind":
+      getEvent(s, op.eid).kind = op.kind === "relay" ? "relay" : "score";
+      if (s.game && s.game.eid === op.eid && !s.game.startAt) s.game = null;
+      break;
+
+    /* ----- the game screen ----- */
+    case "gameStart": {
+      // Starts the clock on the current event. Relay events also pick each team's first player.
+      const e = s.events.find((x) => x.id === s.current) || fail("Start an event first");
+      if (!s.teams.length) fail("Draft teams first");
+      const relay = e.kind === "relay";
+      const turns = Math.max(...s.teams.map((t) => t.players.length));
+      const now = Date.now();
+      const teams = {};
+      for (const tm of s.teams) {
+        const run = { up: null, done: [], turns: relay ? turns : 0, finishedAt: null, place: null };
+        if (relay) run.up = nextUp(tm, run, rand);
+        teams[tm.id] = run;
+      }
+      s.game = { id: (prev.game ? prev.game.id || 0 : 0) + 1, eid: e.id, relay, startAt: now, endAt: null, teams };
+      e.scores = {};
+      e.places = {};
+      s.tv = "board";
+      feed(s, "Go! " + e.name + " has started");
+      break;
+    }
+
+    case "turnDone": {
+      // A team says its player is done; the next one is picked at random right now (so nobody can prep).
+      const g = s.game;
+      if (!g || !g.startAt || g.endAt) fail("The game isn't running");
+      if (!g.relay) fail("This event doesn't take turns");
+      const tm = getTeam(s, op.tid);
+      const run = g.teams[tm.id] || fail("That team isn't in this game");
+      if (run.finishedAt) fail(tm.name + " already finished");
+      if (op.expect && run.up !== op.expect) fail("Already moved on to " + playerName(s, run.up));
+      if (run.up) run.done.push(run.up);
+      const now = Date.now();
+      if (run.done.length >= run.turns || !tm.players.length) finishTeam(s, tm, now);
+      else run.up = nextUp(tm, run, rand);
+      break;
+    }
+
+    case "teamFinish": {
+      // First team done, second team done… (plain events, or the host overriding a relay).
+      const g = s.game;
+      if (!g || !g.startAt || g.endAt) fail("The game isn't running");
+      const tm = getTeam(s, op.tid);
+      if (!g.teams[tm.id]) g.teams[tm.id] = { up: null, done: [], turns: 0, finishedAt: null, place: null };
+      finishTeam(s, tm, Date.now());
+      break;
+    }
+
+    case "gameEnd":
+      if (s.game && s.game.startAt && !s.game.endAt) s.game.endAt = Date.now();
+      break;
+
+    case "gameReset":
+      s.game = null;
+      break;
+
+    /* ----- the door ----- */
+    case "knock": {
+      // Sent by the Party object for a guest's phone (never trusted for anything else).
+      const name = clean(op.name, 30) || fail("Type your name");
+      if (s.door.length >= MAX_DOOR) fail("The door's crowded. Try again in a minute.");
+      s.door.push({ kid: String(op.kid), name, at: Date.now() });
+      if (s.doorMode === "open") admit(s, String(op.kid));
+      break;
+    }
+
+    case "admit":
+      admit(s, op.kid);
+      break;
+
+    case "admitAll":
+      for (const d of s.door.slice()) admit(s, d.kid);
+      break;
+
+    case "deny":
+      s.door = s.door.filter((x) => x.kid !== op.kid);
+      break;
+
+    case "doorMode":
+      s.doorMode = op.mode === "open" ? "open" : "ask";
+      if (s.doorMode === "open") for (const d of s.door.slice()) admit(s, d.kid);
       break;
 
     default:

@@ -1,4 +1,4 @@
-import { $, esc, partyId, follow, dieHTML, qrSVG, timerValue, fmtTime } from "/common.js";
+import { $, esc, partyId, follow, dieHTML, qrSVG, timerValue, fmtTime, clock } from "/common.js";
 import { standings, teamOf, playerName, ordinal } from "/shared.js";
 
 const id = partyId();
@@ -10,7 +10,9 @@ let lastDice = 0;
 let lastTotals = {};
 let overlayTimer = null;
 
-$("#follow").textContent = `${location.host}/p/${id}`;
+const CODE = id.toUpperCase();
+$("#follow").textContent = location.host;
+$("#code").textContent = CODE;
 let qr = "";
 qrSVG(`${location.origin}/p/${id}`).then((svg) => { qr = svg; $("#qr").innerHTML = svg; if (S) render(); });
 
@@ -52,8 +54,10 @@ function render() {
     $("#stage").style.gridTemplateColumns = "";
     $("#stage").className = mode === "draft" ? "tv-draft" : mode === "final" ? "tv-final" : "tv-board";
   }
+  const cur = S.events.find((e) => e.id === S.current);
   if (mode === "draft" && S.teams.length) renderDraft();
   else if (mode === "final" && S.teams.length) renderFinal();
+  else if (cur && S.teams.length) renderGame(cur);
   else renderBoard();
   renderFeed();
   renderVote();
@@ -67,7 +71,7 @@ function renderNow() {
   const el = $("#now");
   const cur = S.events.find((e) => e.id === S.current);
   if (S.announce) el.innerHTML = `<div class="tv-now announce"><div><div class="kicker">Announcement</div><div class="ev">${esc(S.announce.text)}</div></div></div>`;
-  else if (cur && S.tv !== "final") el.innerHTML = `<div class="tv-now"><div><div class="kicker">Now playing</div><div class="ev">${esc(cur.name)}</div></div></div>`;
+  else if (cur && S.tv === "draft") el.innerHTML = `<div class="tv-now"><div><div class="kicker">Up next</div><div class="ev">${esc(cur.name)}</div></div></div>`;
   else el.innerHTML = "";
 }
 
@@ -75,10 +79,14 @@ function renderBoard() {
   const stage = $("#stage");
   if (stage.className !== "tv-board") { stage.innerHTML = ""; stage.className = "tv-board"; }
   if (!S.teams.length) {
-    const key = "empty:" + S.players.length + ":" + !!qr;
+    const key = "empty:" + S.players.map((p) => p.name).join() + ":" + !!qr;
     if (stage.dataset.key !== key) {
       stage.dataset.key = key;
-      stage.innerHTML = `<div class="tv-empty"><h2>Welcome!</h2><div class="qr-big">${qr}</div><p>Scan to follow the standings and get pocket dice.<br>Teams get drafted at random once everyone's here.${S.players.length ? `<br>${S.players.length} guests checked in.` : ""}</p></div>`;
+      stage.innerHTML = `<div class="tv-empty"><h2>Welcome! Come on in</h2>
+        <div class="join-grid"><div class="qr-big">${qr}</div>
+        <div class="join-how"><p>Scan the code, or go to</p><div class="join-url">${esc(location.host)}</div><p>and type the party code</p><div class="join-code">${CODE}</div></div></div>
+        <p>Teams get drafted at random once everyone's here.</p>
+        ${S.players.length ? `<div class="here">${S.players.map((p) => `<span>${esc(p.name)}</span>`).join("")}</div>` : ""}</div>`;
     }
     lastTotals = {};
     return;
@@ -121,6 +129,51 @@ function renderBoard() {
     lastTotals[t.id] = r.total;
   });
   stage.querySelectorAll("[data-tid]").forEach((el) => { if (!present.has(el.dataset.tid)) el.remove(); });
+}
+
+// The game screen: shows while an event is running, with the clock and each team's turn.
+const lastUp = {};
+function renderGame(cur) {
+  const stage = $("#stage");
+  if (stage.className !== "tv-game") { stage.innerHTML = ""; stage.className = "tv-game"; delete stage.dataset.key; }
+  const g = S.game && S.game.eid === cur.id ? S.game : null;
+  const rows = standings(S);
+  const key = JSON.stringify([cur.id, cur.name, cur.kind, g, S.teams.map((t) => [t.id, t.name, t.color, t.players.join()]), S.players.map((p) => p.name), rows.map((r) => [r.team.id, r.total])]);
+  if (stage.dataset.key === key) return;
+  stage.dataset.key = key;
+  const relay = g ? g.relay : cur.kind === "relay";
+  const status = !g
+    ? relay ? "Each team's first player gets picked when the host hits start. No prepping!" : "The clock starts when the host says go."
+    : g.endAt ? "That's the game!" : relay ? "Done with your turn? A teammate taps Done on their phone and the next player is picked." : "Go go go!";
+  const card = (t) => {
+    const run = g && g.teams[t.id];
+    const head = `<h3>${esc(t.name)}</h3>`;
+    if (run && run.finishedAt) {
+      return `<div class="g-team fin c-${esc(t.color)}">${head}<div class="g-place m${run.place <= 3 ? run.place : 0}">${ordinal(run.place)}</div><div class="g-lbl">${fmtTime((run.finishedAt - g.startAt) / 1000, true)}</div></div>`;
+    }
+    if (relay && run && run.up) {
+      const changed = lastUp[t.id] !== undefined && lastUp[t.id] !== run.up;
+      lastUp[t.id] = run.up;
+      const pips = Array.from({ length: run.turns }, (_, i) => `<i class="${i < run.done.length ? "on" : i === run.done.length ? "now" : ""}"></i>`).join("");
+      return `<div class="g-team c-${esc(t.color)}">${head}<div class="g-lbl">${run.done.length ? "Next up" : "First up"}</div><div class="g-up${changed ? " pop" : ""}">${esc(playerName(S, run.up))}</div><div class="g-pips">${pips}</div><div class="g-lbl">Turn ${run.done.length + 1} of ${run.turns}</div></div>`;
+    }
+    if (relay && !g) return `<div class="g-team c-${esc(t.color)}">${head}<div class="g-lbl">First up</div><div class="g-up mystery">?</div><div class="g-who">${esc(t.players.map((p) => playerName(S, p)).join(" · "))}</div></div>`;
+    const pts = Number(cur.scores[t.id]) || 0;
+    return `<div class="g-team c-${esc(t.color)}">${head}<div class="g-who">${esc(t.players.map((p) => playerName(S, p)).join(" · "))}</div>${pts ? `<div class="g-up">${pts} pts</div>` : ""}</div>`;
+  };
+  stage.innerHTML = `
+    <div class="g-top"><div class="grow"><div class="kicker">${!g ? "Up next" : g.endAt ? "Finished" : "Now playing"}</div><h2 class="g-name">${esc(cur.name)}</h2><p class="g-status">${status}</p></div>
+      <div class="g-clock${g ? (g.endAt ? " stopped" : "") : " idle"}" id="gclock">0:00</div></div>
+    <div class="g-teams" id="gteams">${S.teams.map(card).join("")}</div>
+    <div class="g-standings">${rows.map((r) => `<span class="c-${esc(r.team.color)}"><i class="dot"></i>${rows.some((x) => x.total) ? ordinal(r.rank) : "–"} ${esc(r.team.name)} <b>${r.total}</b></span>`).join("")}</div>`;
+  $("#gteams").style.gridTemplateColumns = `repeat(${S.teams.length}, 1fr)`;
+  tickGame();
+}
+function tickGame() {
+  const el = document.getElementById("gclock");
+  if (!el || !S) return;
+  const g = S.game && S.game.eid === S.current ? S.game : null;
+  el.textContent = g && g.startAt ? fmtTime(((g.endAt || clock.now()) - g.startAt) / 1000, true) : "0:00";
 }
 
 function renderDraft() {
@@ -307,7 +360,7 @@ function renderTimer() {
   el.querySelector(".tl").textContent = t.pausedAt ? "Paused" : done ? "" : down ? "Time left" : "Stopwatch";
   el.querySelector(".tnum").textContent = done ? "TIME!" : fmtTime(v, !down);
 }
-(function tick() { renderTimer(); requestAnimationFrame(tick); })();
+(function tick() { renderTimer(); tickGame(); requestAnimationFrame(tick); })();
 
 window.addEventListener("resize", () => { if (S && mode === "board") renderBoard(); });
 
