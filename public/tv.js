@@ -143,11 +143,15 @@ function renderGame(cur) {
   stage.dataset.key = key;
   const relay = g ? g.relay : cur.kind === "relay";
   const status = !g
-    ? relay ? "Each team's first player gets picked when the host hits start. No prepping!" : "The clock starts when the host says go."
+    ? relay ? "Each team's first player gets picked when the host hits start. No prepping!" : "The host keeps score. Points show up below."
     : g.endAt ? "That's the game!" : relay ? "Done with your turn? A teammate taps Done on their phone and the next player is picked." : "Go go go!";
   const card = (t) => {
     const run = g && g.teams[t.id];
     const head = `<h3>${esc(t.name)}</h3>`;
+    if (run && run.timeUp) {
+      return `<div class="g-team fin c-${esc(t.color)}">${head}<div class="g-place m${run.place <= 3 ? run.place : 0}">${ordinal(run.place)}</div><div class="g-lbl">Time's up · ${run.done.length} of ${run.turns} turns</div></div>`;
+    }
+    if (g && g.endAt && relay && run && !run.finishedAt) return `<div class="g-team c-${esc(t.color)}">${head}<div class="g-lbl">Time's up</div></div>`;
     if (run && run.finishedAt) {
       return `<div class="g-team fin c-${esc(t.color)}">${head}<div class="g-place m${run.place <= 3 ? run.place : 0}">${ordinal(run.place)}</div><div class="g-lbl">${fmtTime(runSecs(run, g), true)}</div></div>`;
     }
@@ -159,13 +163,13 @@ function renderGame(cur) {
     }
     if (relay && !g) return `<div class="g-team c-${esc(t.color)}">${head}<div class="g-lbl">First up</div><div class="g-up mystery">?</div><div class="g-who">${esc(t.players.map((p) => playerName(S, p)).join(" · "))}</div></div>`;
     const pts = Number(cur.scores[t.id]) || 0;
-    return `<div class="g-team c-${esc(t.color)}">${head}<div class="g-who">${esc(t.players.map((p) => playerName(S, p)).join(" · "))}</div>${pts ? `<div class="g-up">${pts} pts</div>` : ""}</div>`;
+    return `<div class="g-team c-${esc(t.color)}">${head}<div class="g-who">${esc(t.players.map((p) => playerName(S, p)).join(" · "))}</div>${pts ? `<div class="g-up">${pts} ${pts === 1 ? "pt" : "pts"}</div>` : ""}</div>`;
   };
   const teamsHTML = S.teams.length
     ? `<div class="g-teams" id="gteams">${S.teams.map(card).join("")}</div>`
     : `<div class="g-teams g-noteams" id="gteams"><div class="g-team"><h3>Teams get drafted first</h3><div class="g-who">Join with code <b class="code">${CODE}</b> at ${esc(location.host)}</div>${S.players.length ? `<div class="g-who">${S.players.length} here: ${esc(S.players.map((p) => p.name).join(" · "))}</div>` : ""}</div></div>`;
   stage.innerHTML = `
-    <div class="g-top"><div class="grow"><div class="kicker">${!g ? "Up next" : g.endAt ? "Finished" : "Now playing"}</div><h2 class="g-name">${esc(cur.name)}</h2><p class="g-status">${status}</p></div>
+    <div class="g-top"><div class="grow"><div class="kicker">${!g ? (relay ? "Up next" : "Now playing") : g.endAt ? "Finished" : "Now playing"}</div><h2 class="g-name">${esc(cur.name)}</h2><p class="g-status">${status}</p></div>
       <div class="g-clock" id="gclock"><span class="tl"></span><span class="tnum">0:00</span></div></div>
     ${teamsHTML}
     <div class="g-standings">${rows.map((r) => `<span class="c-${esc(r.team.color)}"><i class="dot"></i>${rows.some((x) => x.total) ? ordinal(r.rank) : "–"} ${esc(r.team.name)} <b>${r.total}</b></span>`).join("")}</div>`;

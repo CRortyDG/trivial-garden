@@ -165,6 +165,32 @@ function pauseClock(s, now) {
   if (s.timer && !s.timer.pausedAt) s.timer.pausedAt = now;
 }
 
+// Leaving a game (Done, or switching events): its clock goes too, so it doesn't follow you onto the next screen.
+function dropGame(s) {
+  if (s.game && s.game.startAt) s.timer = null;
+  s.game = null;
+}
+
+// Time's up on a relay: teams still going are ranked by how many turns they got through (ties share a place).
+function rankUnfinished(s, now) {
+  const g = s.game;
+  const e = s.events.find((x) => x.id === g.eid);
+  const left = s.teams.filter((t) => g.teams[t.id] && !g.teams[t.id].finishedAt && !g.teams[t.id].place);
+  left.sort((a, b) => g.teams[b.id].done.length - g.teams[a.id].done.length);
+  let place = Object.values(g.teams).filter((r) => r.place).length;
+  let prev = null;
+  left.forEach((tm, i) => {
+    const run = g.teams[tm.id];
+    if (prev === null || run.done.length !== prev) place = Object.values(g.teams).filter((r) => r.place).length + 1;
+    prev = run.done.length;
+    run.place = place;
+    run.timeUp = true;
+    run.up = null;
+    if (e) setPlace(s, e, tm, place);
+  });
+  if (left.length) feed(s, "Time! Teams still going are ranked by turns done");
+}
+
 function finishTeam(s, tm, now) {
   const g = s.game;
   const run = g.teams[tm.id];
@@ -317,10 +343,10 @@ export function apply(prev, op, rand = Math.random) {
     case "current": {
       if (op.eid) {
         const e = getEvent(s, op.eid);
-        if (s.current !== e.id) { feed(s, "Up next: " + e.name); s.game = null; }
+        if (s.current !== e.id) { feed(s, "Up next: " + e.name); dropGame(s); }
         s.current = e.id;
         s.tv = "board";
-      } else { s.current = null; s.game = null; }
+      } else { s.current = null; dropGame(s); }
       break;
     }
 
@@ -354,7 +380,7 @@ export function apply(prev, op, rand = Math.random) {
       if (e.done) {
         feed(s, e.name + " is in the books");
         if (s.current === e.id) s.current = null;
-        if (s.game && s.game.eid === e.id) s.game = null;
+        if (s.game && s.game.eid === e.id) dropGame(s);
       }
       break;
     }
@@ -585,12 +611,15 @@ export function apply(prev, op, rand = Math.random) {
     }
 
     case "gameEnd":
-      if (s.game && s.game.startAt && !s.game.endAt) { s.game.endAt = Date.now(); pauseClock(s, s.game.endAt); }
+      if (s.game && s.game.startAt && !s.game.endAt) {
+        s.game.endAt = Date.now();
+        pauseClock(s, s.game.endAt);
+        if (s.game.relay) rankUnfinished(s, s.game.endAt);
+      }
       break;
 
     case "gameReset":
-      if (s.game && s.game.startAt) s.timer = null;
-      s.game = null;
+      dropGame(s);
       break;
 
     /* ----- the door ----- */
