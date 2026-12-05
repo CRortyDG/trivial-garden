@@ -1,4 +1,4 @@
-import { $, esc, partyId, follow, toast, copy } from "/common.js";
+import { $, esc, partyId, follow, toast, copy, qrSVG } from "/common.js";
 import { standings, totals, teamOf, playerName, ordinal, TEAM_COLORS } from "/shared.js";
 
 const id = partyId();
@@ -326,6 +326,8 @@ $("#backup").addEventListener("click", () => {
   a.download = `scores-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`;
   a.click();
 });
+
+qrSVG(links.view).then((svg) => { $("#qr-host").innerHTML = svg; });
 
 /* ---------- start ---------- */
 let feed = { bump() {} };

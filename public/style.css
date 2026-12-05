@@ -152,7 +152,9 @@ textarea.input { min-height: 90px; resize: vertical; }
 .tv-head { display: flex; align-items: flex-end; gap: 2vw; }
 .tv-head h1 { font-size: 3.6vw; color: var(--paper); flex: 1; }
 .tv-head h1 em { font-style: normal; color: var(--gold); }
-.tv-head .follow { font-size: 1.1vw; text-align: right; color: var(--paper-2); }
+.tv-head .follow { font-size: 1.1vw; text-align: right; color: var(--paper-2); display: flex; align-items: center; gap: 1vw; }
+.qr svg { display: block; width: 7.5vw; height: 7.5vw; border: 3px solid var(--ink); border-radius: 6px; }
+.qr-big svg { display: block; width: 22vw; height: 22vw; margin: 0 auto 2vh; border: 4px solid var(--ink); border-radius: 12px; box-shadow: 6px 6px 0 var(--ink); }
 .tv-head .follow b { color: var(--gold); font-size: 1.4vw; }
 .tv-now { margin-top: 1.6vh; display: flex; align-items: center; gap: 1.2vw; background: var(--berry); color: var(--snow); border: 3px solid var(--ink); border-radius: var(--radius); padding: 1vh 1.5vw; box-shadow: 4px 4px 0 var(--ink); }
 .tv-now .kicker { color: var(--gold-soft); font-size: 1vw; }
@@ -172,11 +174,11 @@ textarea.input { min-height: 90px; resize: vertical; }
 .tv-team .tot.bump { animation: bump .9s ease; }
 @keyframes bump { 30% { transform: scale(1.35); color: var(--berry); } }
 .tv-team .sweater { font-size: 1.1vw; margin-left: .6vw; }
-.tv-feed { position: absolute; right: 3vw; top: 2vh; display: flex; flex-direction: column; align-items: flex-end; gap: .8vh; z-index: 5; }
+.tv-feed { position: absolute; right: 3vw; bottom: 7vh; display: flex; flex-direction: column; align-items: flex-end; gap: .8vh; z-index: 5; }
 .tv-feed div { background: var(--ink); color: var(--snow); border: 3px solid var(--gold); border-radius: 999px; padding: .8vh 1.4vw; font-weight: 800; font-size: 1.3vw; animation: feedIn .4s ease, feedOut .6s ease 5s forwards; }
-@keyframes feedIn { from { transform: translateX(120%); } }
+@keyframes feedIn { from { transform: translateY(150%); opacity: 0; } }
 @keyframes feedOut { to { opacity: 0; transform: translateY(1vh); } }
-.tv-empty { text-align: center; margin-top: 18vh; font-size: 2vw; color: var(--paper-2); }
+.tv-empty { text-align: center; margin-top: 3vh; font-size: 2vw; color: var(--paper-2); }
 .tv-empty h2 { font-size: 5vw; color: var(--gold); margin-bottom: 2vh; }
 
 /* overlay: dice, fate pick */
@@ -227,3 +229,4 @@ textarea.input { min-height: 90px; resize: vertical; }
 .m0 { margin: 0; }
 .event-menu { padding: 0 0 10px; }
 .input.w-num { width: 90px; flex: none; }
+.qr-host svg { display: block; width: 160px; height: 160px; border: var(--line); border-radius: var(--radius-sm); }

@@ -1,4 +1,4 @@
-import { $, esc, partyId, follow, dieHTML } from "/common.js";
+import { $, esc, partyId, follow, dieHTML, qrSVG } from "/common.js";
 import { standings, teamOf, playerName, ordinal } from "/shared.js";
 
 const id = partyId();
@@ -11,6 +11,8 @@ let lastTotals = {};
 let overlayTimer = null;
 
 $("#follow").textContent = `${location.host}/p/${id}`;
+let qr = "";
+qrSVG(`${location.origin}/p/${id}`).then((svg) => { qr = svg; $("#qr").innerHTML = svg; if (S) render(); });
 
 // Snow.
 const snow = $("#snow");
@@ -70,11 +72,15 @@ function renderBoard() {
   const stage = $("#stage");
   if (stage.className !== "tv-board") { stage.innerHTML = ""; stage.className = "tv-board"; }
   if (!S.teams.length) {
-    stage.innerHTML = `<div class="tv-empty"><h2>Welcome!</h2><p>Teams get drafted at random once everyone's here.<br>${S.players.length ? `${S.players.length} guests checked in.` : ""}</p></div>`;
+    const key = "empty:" + S.players.length + ":" + !!qr;
+    if (stage.dataset.key !== key) {
+      stage.dataset.key = key;
+      stage.innerHTML = `<div class="tv-empty"><h2>Welcome!</h2><div class="qr-big">${qr}</div><p>Scan to follow the standings and get pocket dice.<br>Teams get drafted at random once everyone's here.${S.players.length ? `<br>${S.players.length} guests checked in.` : ""}</p></div>`;
+    }
     lastTotals = {};
     return;
   }
-  stage.querySelector(".tv-empty")?.remove();
+  if (stage.querySelector(".tv-empty")) { stage.innerHTML = ""; delete stage.dataset.key; }
   const rows = standings(S);
   const h = stage.clientHeight || window.innerHeight * 0.6;
   const gap = Math.max(8, h * 0.025);
@@ -97,7 +103,7 @@ function renderBoard() {
     el.style.top = i * (rowH + gap) + "px";
     const rk = el.querySelector(".rk");
     rk.className = "rk" + (r.total > 0 && r.rank <= 3 ? " m" + r.rank : "");
-    rk.textContent = ordinal(r.rank);
+    rk.textContent = rows.some((x) => x.total) ? ordinal(r.rank) : "–";
     el.querySelector(".tn").innerHTML = esc(t.name) + (sw && sw.id === t.id ? `<span class="sweater">🧶 Ugliest Sweater: ${esc(playerName(S, S.sweater.pid))}</span>` : "");
     el.querySelector(".who").textContent = t.players.map((pid) => playerName(S, pid)).join(" · ");
     const tot = el.querySelector(".tot");
