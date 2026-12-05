@@ -236,9 +236,9 @@ function renderVote() {
     box.innerHTML = `<div class="tv-trivia"><div class="qcard vote-card">
       <div class="qnum">🧶 Ugly sweater vote</div>
       <div class="vote-grid"><div class="qr-big">${qr}</div>
-      <div><div class="qtext">Scan &amp; rank your top 3 sweaters</div>
+      <div><div class="qtext">Vote on your phone: rank your top 3 sweaters</div>
       <div class="vote-count"><b>${v.count}</b> of ${S.players.length} voted</div>
-      <p class="muted">No voting for yourself.</p></div></div></div></div>`;
+      <p class="muted">Already on the standings page? The vote just popped up there. New here? Scan the code. No voting for yourself.</p></div></div></div></div>`;
     return;
   }
   const top = v.results.slice(0, 3);
