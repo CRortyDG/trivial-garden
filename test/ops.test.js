@@ -200,3 +200,12 @@ test("time's up on a relay ranks teams still going by turns done; Done clears th
   assert.equal(s.timer, null);
   assert.equal(s.game, null);
 });
+
+import { answerMatches } from "../worker/ops.js";
+test("trivia answer matching", () => {
+  assert.ok(answerMatches("paris", "Paris"));
+  assert.ok(answerMatches("Paris, France", "Paris"));
+  assert.ok(answerMatches("4", "Four"));
+  assert.ok(answerMatches("monona and mendota", "Mendota and Monona"));
+  assert.ok(!answerMatches("London", "Paris"));
+});
