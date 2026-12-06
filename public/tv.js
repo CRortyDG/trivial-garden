@@ -339,15 +339,17 @@ function renderTrivia() {
   const T = S.trivia;
   const sh = T && T.showing;
   const q = sh && T.questions.find((x) => x.id === sh.qid);
-  const n = sh ? (sh.answered || []).length : 0;
-  const right = sh && sh.answers ? sh.answers.filter((r) => r.ok).map((r) => playerName(S, r.pid)) : null;
-  const extra = right ? `<div class="qnum">${right.length ? "✅ " + esc(right.join(", ")) : "Nobody got it!"}</div>` : n ? `<div class="qnum">${n} answer${n === 1 ? "" : "s"} in</div>` : `<div class="qnum">Answer on your phone</div>`;
-  const key = q ? `${q.id}:${sh.revealed}:${q.q}:${q.a}:${extra}` : "";
+  const key = q ? `${q.id}:${sh.revealed}:${q.q}:${q.a}` : "";
   if (box.dataset.key === key) return;
+  const sameQ = q && box.dataset.qid === q.id;
   box.dataset.key = key;
   box.dataset.qid = q ? q.id : "";
   if (!q) { box.innerHTML = ""; return; }
-  box.innerHTML = `<div class="tv-trivia"><div class="qcard"><div class="qnum">Trivia · question ${sh.n}</div><div class="qtext">${esc(q.q)}</div>${sh.revealed ? `<div class="qans">${esc(q.a || "—")}</div>` : ""}${extra}</div></div>`;
+  if (sameQ && sh.revealed && box.querySelector(".qcard")) {
+    box.querySelector(".qcard").insertAdjacentHTML("beforeend", `<div class="qans">${esc(q.a || "—")}</div>`);
+    return;
+  }
+  box.innerHTML = `<div class="tv-trivia"><div class="qcard"><div class="qnum">Trivia · question ${sh.n}</div><div class="qtext">${esc(q.q)}</div>${sh.revealed ? `<div class="qans">${esc(q.a || "—")}</div>` : ""}</div></div>`;
 }
 
 // Timer: drawn every frame from the shared start time, so a refresh never resets it.
