@@ -58,6 +58,15 @@ export default {
 
     if (path === "/" || path === "/index.html") return page(env, request, "/home.html");
 
+    const mf = path.match(/^\/p\/([a-z0-9]{6})\/tv\.webmanifest$/);
+    if (mf) {
+      // Lets "Add to Home Screen" open the TV board without browser bars (iPhone has no page full screen).
+      const body = { name: "Trivial Garden leaderboard", short_name: "Leaderboard", start_url: `/p/${mf[1]}/tv`, scope: `/p/${mf[1]}/`,
+        display: "fullscreen", orientation: "landscape", background_color: "#0f2a1e", theme_color: "#0f2a1e",
+        icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }] };
+      return new Response(JSON.stringify(body), { headers: { "content-type": "application/manifest+json", "cache-control": "no-store" } });
+    }
+
     let m = path.match(/^\/p\/([a-z0-9]{6})(\/host|\/tv)?\/?$/);
     if (m) {
       const file = m[2] === "/host" ? "/host.html" : m[2] === "/tv" ? "/tv.html" : "/view.html";

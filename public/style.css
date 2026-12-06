@@ -268,7 +268,7 @@ textarea.input { min-height: 90px; resize: vertical; }
 .picks h3 { font-size: 1.8vw; margin-bottom: 1vh; }
 .picks ol { margin: 0; padding-left: 2.4vw; columns: 2; font-size: 1.45vw; font-weight: 700; }
 .picks li { break-inside: avoid; padding: .2vh 0; }
-.tv-hint { position: absolute; right: 1.5vw; bottom: 1.5vh; z-index: 30; font-size: 12px; }
+.tv-hint { position: absolute; right: 1.5vw; bottom: 1.5vh; z-index: 30; font-size: 12px; max-width: 60vw; white-space: normal; text-align: left; }
 .m0 { margin: 0; }
 .event-menu { padding: 0 0 10px; }
 .input.w-num { width: 90px; flex: none; }
