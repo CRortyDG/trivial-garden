@@ -46,7 +46,10 @@ async function limited(env, request, bucket) {
 
 async function page(env, request, file) {
   const res = await env.ASSETS.fetch(new URL(file, request.url));
-  return new Response(res.body, { headers: PAGE_HEADERS });
+  // Older Safari doesn't count wss: as 'self', so name this host for the live feed.
+  const host = new URL(request.url).host;
+  const csp = PAGE_HEADERS["content-security-policy"].replace("connect-src 'self'", `connect-src 'self' wss://${host} ws://${host}`);
+  return new Response(res.body, { headers: { ...PAGE_HEADERS, "content-security-policy": csp } });
 }
 
 const party = (env, id) => env.PARTY.get(env.PARTY.idFromName(id));
@@ -85,6 +88,14 @@ export default {
       });
       if (!r.ok) return json({ error: "Couldn't start a party, try again." }, 500);
       return json({ id, key });
+    }
+
+    // The live feed: one WebSocket per screen, handed straight to the party's Durable Object.
+    m = path.match(/^\/api\/p\/([^/]+)\/live$/);
+    if (m) {
+      if (!ID_RE.test(m[1])) return json({ error: "No such party" }, 404);
+      if (await limited(env, request, "OP_LIMIT")) return json({ error: "Slow down a little." }, 429);
+      return party(env, m[1]).fetch(new Request("https://party/live", request));
     }
 
     m = path.match(/^\/api\/p\/([^/]+)\/(state|op|check|vote|knock|turn)$/);
