@@ -2,6 +2,12 @@ import { $, esc, partyId, follow, dieHTML, qrSVG, timerValue, fmtTime, clock } f
 import { standings, teamOf, playerName, ordinal } from "/shared.js";
 
 const id = partyId();
+if (id) {
+  const mf = document.createElement("link");
+  mf.rel = "manifest";
+  mf.href = `/p/${id}/tv.webmanifest`;
+  document.head.appendChild(mf);
+}
 let S = null;
 let mode = null;
 let first = true;
@@ -35,12 +41,26 @@ async function wake() {
 }
 wake();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
-$("#fs").addEventListener("click", () => {
-  const el = document.documentElement;
-  (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el);
+// iPhone Safari has no full screen for pages. There the button explains
+// Add to Home Screen, which opens this screen without browser bars.
+const fsBtn = $("#fs");
+const canFs = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+if (navigator.standalone || matchMedia("(display-mode: standalone)").matches) fsBtn.classList.add("hidden");
+let fsTip;
+fsBtn.addEventListener("click", async () => {
   wake();
+  const el = document.documentElement;
+  const go = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (canFs && go) {
+    try { await go.call(el); return; } catch {}
+  }
+  fsBtn.textContent = "No full screen in iPhone Safari: tap Share, then Add to Home Screen, and open it from your home screen. Turn the phone sideways.";
+  clearTimeout(fsTip);
+  fsTip = setTimeout(() => { fsBtn.textContent = "⛶ Full screen"; }, 9000);
 });
-document.addEventListener("fullscreenchange", () => $("#fs").classList.toggle("hidden", !!document.fullscreenElement));
+const fsChange = () => fsBtn.classList.toggle("hidden", !!(document.fullscreenElement || document.webkitFullscreenElement));
+document.addEventListener("fullscreenchange", fsChange);
+document.addEventListener("webkitfullscreenchange", fsChange);
 
 function render() {
   $("#title").textContent = S.title;
