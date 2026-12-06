@@ -65,20 +65,6 @@ const MAX_DOOR = 30;
 const MAX_TEAMS = 10;
 const MAX_EVENTS = 40;
 
-const NUMS = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
-const norm = (t) => String(t || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-  .replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w && !["the", "a", "an", "and", "of"].includes(w))
-  .map((w) => (w in NUMS ? String(NUMS[w]) : w)).join(" ");
-// A guess at whether a typed answer is right. The host can flip it either way.
-export function answerMatches(given, want) {
-  const g = norm(given), w = norm(want);
-  if (!g || !w) return false;
-  if (g === w) return true;
-  if (g.length >= 3 && (w.includes(g) || g.includes(w))) return true;
-  const key = w.split(" ").filter((x) => x.length >= 4 || /^\d+$/.test(x));
-  return key.length > 0 && key.every((x) => g.split(" ").includes(x));
-}
-
 export function clean(s, max = 40) {
   return String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 }
@@ -479,57 +465,13 @@ export function apply(prev, op, rand = Math.random) {
       const q = s.trivia.questions.find((x) => x.id === op.qid) || fail("No such question");
       q.used = true;
       const n = s.trivia.questions.indexOf(q) + 1;
-      s.trivia.showing = { qid: q.id, n, revealed: false, answered: [], answers: null, awarded: false };
+      s.trivia.showing = { qid: q.id, n, revealed: false };
       break;
     }
 
-    // A player sent (or changed) their answer from their phone. The text stays private until the reveal.
-    case "triviaAnswered": {
-      const sh = s.trivia.showing;
-      if (!sh || sh.qid !== op.qid || sh.revealed) fail("Answers are closed for this question");
-      sh.answered = sh.answered || [];
-      if (!sh.answered.includes(op.pid)) sh.answered.push(op.pid);
+    case "triviaReveal":
+      if (s.trivia.showing) s.trivia.showing.revealed = true;
       break;
-    }
-
-    case "triviaReveal": {
-      const sh = s.trivia.showing;
-      if (!sh) break;
-      sh.revealed = true;
-      // op._answers {pid: text} is filled in by the Party object from storage, never by the client.
-      const q = s.trivia.questions.find((x) => x.id === sh.qid);
-      const ids = new Set(s.players.map((p) => p.id));
-      sh.answers = Object.entries(op._answers || {})
-        .filter(([pid]) => ids.has(pid))
-        .map(([pid, a]) => ({ pid, a: clean(a, 80), ok: answerMatches(a, q ? q.a : "") }));
-      break;
-    }
-
-    case "triviaMark": {
-      const sh = s.trivia.showing;
-      const row = sh && sh.answers && sh.answers.find((x) => x.pid === op.pid);
-      if (!row) fail("No such answer");
-      row.ok = !!op.ok;
-      break;
-    }
-
-    // +1 to every team where at least one player got it right.
-    case "triviaAward": {
-      const sh = s.trivia.showing;
-      if (!sh || !sh.answers) fail("Reveal the answer first");
-      if (sh.awarded) fail("Points already given for this question");
-      const e = getEvent(s, op.eid);
-      const got = new Set();
-      for (const r of sh.answers) {
-        if (!r.ok) continue;
-        const t = s.teams.find((tm) => tm.players.includes(r.pid));
-        if (t) got.add(t.id);
-      }
-      for (const tid of got) e.scores[tid] = (Number(e.scores[tid]) || 0) + 1;
-      sh.awarded = true;
-      feed(s, got.size ? "+1 " + s.teams.filter((t) => got.has(t.id)).map((t) => t.name).join(", ") + " (" + e.name + ")" : "Nobody got that one");
-      break;
-    }
 
     case "triviaHide":
       s.trivia.showing = null;

@@ -49,7 +49,6 @@ export class Party extends DurableObject {
     if (what === "vote" && request.method === "POST") return this.castVote(request);
     if (what === "knock" && request.method === "POST") return this.knock(request);
     if (what === "turn" && request.method === "POST") return this.turn(request);
-    if (what === "answer" && request.method === "POST") return this.answer(request);
 
     if (what === "state") {
       const since = Number(url.searchParams.get("rev"));
@@ -63,11 +62,6 @@ export class Party extends DurableObject {
     if (!given || !want || !sameKey(await sha256(given), want)) return json({ error: "That's not the host link for this party." }, 403);
 
     if (what === "check") return json({ ok: true, state: this.state });
-    if (what === "answers") {
-      const sh = this.state.trivia && this.state.trivia.showing;
-      const all = (await this.ctx.storage.get("answers")) || {};
-      return json({ qid: sh ? sh.qid : null, answers: sh ? all[sh.qid] || {} : {} });
-    }
 
     if (what === "op" && request.method === "POST") {
       let op;
@@ -82,11 +76,6 @@ export class Party extends DurableObject {
         if (op.type === "voteClose") op._votes = (await this.ctx.storage.get("votes")) || {};
         else delete op._votes;
         if (op.type === "voteOpen") await this.ctx.storage.put("votes", {});
-        if (op.type === "triviaReveal") {
-          const sh = this.state.trivia && this.state.trivia.showing;
-          const all = (await this.ctx.storage.get("answers")) || {};
-          op._answers = (sh && all[sh.qid]) || {};
-        } else delete op._answers;
         try {
           next = apply(this.state, op);
         } catch (e) {
@@ -158,31 +147,6 @@ export class Party extends DurableObject {
     try { next = apply(this.state, { type: "turnDone", tid: team.id, expect: String(b.expect || "") }); } catch (e) { return json({ error: e.message, state: this.state }, 400); }
     await this.commit(next, true);
     return json({ ok: true, state: next });
-  }
-
-  // A trivia answer from a checked-in player's phone. Sending again changes it, until the host reveals.
-  async answer(request) {
-    const b = await this.body(request);
-    const knocks = (await this.ctx.storage.get("knocks")) || {};
-    const kid = knocks[String((b && b.token) || "")];
-    const pid = kid && this.state.seated[kid];
-    if (!pid) return json({ error: "You're not checked in yet." }, 403);
-    const sh = this.state.trivia && this.state.trivia.showing;
-    if (!sh || sh.qid !== String(b.qid || "")) return json({ error: "That question is over.", state: this.state }, 400);
-    if (sh.revealed) return json({ error: "Too late, the answer's out!", state: this.state }, 400);
-    const text = String(b.a || "").replace(/\s+/g, " ").trim().slice(0, 80);
-    if (!text) return json({ error: "Type an answer" }, 400);
-    const all = (await this.ctx.storage.get("answers")) || {};
-    for (const k of Object.keys(all)) if (k !== sh.qid && !this.state.trivia.questions.some((q) => q.id === k)) delete all[k];
-    all[sh.qid] = all[sh.qid] || {};
-    all[sh.qid][pid] = text;
-    await this.ctx.storage.put("answers", all);
-    if (!(sh.answered || []).includes(pid)) {
-      let next;
-      try { next = apply(this.state, { type: "triviaAnswered", qid: sh.qid, pid }); } catch (e) { return json({ error: e.message }, 400); }
-      await this.commit(next, false);
-    }
-    return json({ ok: true, a: text, state: this.state });
   }
 
   // Guests' ugly sweater votes: one per phone and one per guest name; voting again from the same phone replaces it.

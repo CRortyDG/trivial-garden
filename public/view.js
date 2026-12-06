@@ -74,7 +74,7 @@ function renderGame() {
   box.dataset.key = key;
   if (!cur) { box.innerHTML = ""; return; }
   let body = "";
-  if (!g) body = `<p class="m0">${cur.kind === "relay" ? "Get ready! Your first player gets picked when the host hits start." : (S.trivia && S.trivia.showing ? "Answer below. The host gives points to every team that gets it." : "The host keeps score. Watch the TV!")}</p>`;
+  if (!g) body = `<p class="m0">${cur.kind === "relay" ? "Get ready! Your first player gets picked when the host hits start." : "The host keeps score. Watch the TV!"}</p>`;
   else if (run && run.timeUp) body = `<div class="big-done">⏰ Time's up! ${esc(t.name)} got through ${run.done.length} of ${run.turns} turns: <b>${ordinal(run.place)}</b></div>`;
   else if (run && run.finishedAt) body = `<div class="big-done">🏁 ${esc(t.name)} finished <b>${ordinal(run.place)}</b> in ${fmtTime((run.ms != null ? run.ms : run.finishedAt - g.startAt) / 1000, true)}</div>`;
   else if (g.relay && run && run.up && !g.endAt) {
@@ -167,7 +167,6 @@ feedRef = follow(id, (s) => {
   S.seated = S.seated || {};
   renderSeat();
   renderGame();
-  renderAnswer();
   $("#title").textContent = S.title;
   document.title = S.title;
   const cur = S.events.find((e) => e.id === S.current);
@@ -187,63 +186,3 @@ feedRef = follow(id, (s) => {
     ? `<div class="card stack"><h2>🎁 Gift pick order</h2><ol class="order-list">${S.order.map((o) => `<li>${esc(playerName(S, o.pid))}</li>`).join("")}</ol></div>`
     : "";
 }, 2000);
-
-/* ---------- trivia: everyone answers from their phone ---------- */
-const AKEY = `tg:ans:${id}`;
-let mine = JSON.parse(localStorage.getItem(AKEY) || "{}");
-function renderAnswer() {
-  const box = $("#tq");
-  const sh = S.trivia && S.trivia.showing;
-  const pid = myPid();
-  const q = sh && S.trivia.questions.find((x) => x.id === sh.qid);
-  const row = sh && sh.answers && pid && sh.answers.find((x) => x.pid === pid);
-  const sent = q && mine[q.id];
-  const n = sh ? (sh.answered || []).length : 0;
-  const key = !q ? "" : [q.id, sh.revealed, pid || "", sent || "", row ? row.ok : "", n, box.dataset.editing || ""].join("|");
-  if (box.dataset.key === key) return;
-  // Don't wipe what someone is typing.
-  if (box.querySelector("#ans-in") && document.activeElement === box.querySelector("#ans-in") && q && !sh.revealed && box.dataset.qid === q.id) return;
-  box.dataset.key = key;
-  box.dataset.qid = q ? q.id : "";
-  if (!q) { box.innerHTML = ""; return; }
-  const count = `<span class="muted">${n} answer${n === 1 ? "" : "s"} in</span>`;
-  if (!pid) { box.innerHTML = `<div class="card"><p class="m0">Join the game above to answer trivia from your phone.</p></div>`; return; }
-  if (sh.revealed) {
-    box.innerHTML = `<div class="card stack"><div class="kicker">Your answer</div>${sent ? `<h2 class="m0">${esc(sent)}</h2>` : `<p class="m0 muted">You didn't answer this one.</p>`}${row ? `<p class="m0"><b>${row.ok ? "✅ You got it!" : "❌ Not quite"}</b></p>` : ""}</div>`;
-    return;
-  }
-  if (sent && box.dataset.editing !== q.id) {
-    box.innerHTML = `<div class="card stack"><div class="kicker">Your answer · ${count}</div><h2 class="m0">${esc(sent)}</h2><button class="btn" type="button" data-ans-edit>Change it</button></div>`;
-    return;
-  }
-  box.innerHTML = `<form class="card stack" id="ans"><div class="kicker">Your answer · ${count}</div>
-    <div class="row"><input id="ans-in" class="input grow" maxlength="80" autocomplete="off" placeholder="Type your answer" value="${esc(sent || "")}"><button class="btn btn-go" type="submit">Send</button></div></form>`;
-}
-document.addEventListener("click", (e) => {
-  if (!e.target.closest("[data-ans-edit]")) return;
-  const box = $("#tq");
-  box.dataset.editing = box.dataset.qid;
-  renderAnswer();
-  const i = $("#ans-in");
-  if (i) i.focus();
-});
-document.addEventListener("submit", async (e) => {
-  if (e.target.id !== "ans") return;
-  e.preventDefault();
-  const box = $("#tq");
-  const qid = box.dataset.qid;
-  const a = $("#ans-in").value.trim();
-  if (!a) return toast("Type an answer", true);
-  try {
-    const r = await fetch(`/api/p/${id}/answer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: seat && seat.token, qid, a }) });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) { toast(d.error || "Couldn't send", true); if (d.state) feedRef.bump(d.state); return; }
-    mine = { [qid]: d.a };
-    localStorage.setItem(AKEY, JSON.stringify(mine));
-    box.dataset.editing = "";
-    $("#ans-in").blur();
-    toast("Answer sent ✓");
-    if (d.state) feedRef.bump(d.state);
-    renderAnswer();
-  } catch { toast("No signal, try again", true); }
-});
