@@ -238,6 +238,33 @@ function renderFate() {
   else $("#last-roll").textContent = d.faces.join(" + ") + (d.faces.length > 1 ? " = " + d.faces.reduce((a, b) => a + b, 0) : "");
 }
 
+// Phone answers: names only until you reveal, though you can peek at the text.
+let peek = { qid: null, answers: {} };
+async function pollAnswers() {
+  const sh = S && S.trivia && S.trivia.showing;
+  if (!sh || sh.revealed || !(sh.answered || []).length) return;
+  try {
+    const r = await fetch(`/api/p/${id}/answers`, { headers: { "x-host-key": key }, cache: "no-store" });
+    if (!r.ok) return;
+    const d = await r.json();
+    if (JSON.stringify(d) !== JSON.stringify(peek)) { peek = d; renderTrivia(); }
+  } catch {}
+}
+setInterval(pollAnswers, 2500);
+function answersBlock(sh) {
+  const teamName = (pid) => { const t = S.teams.find((x) => x.players.includes(pid)); return t ? ` <span class="muted">· ${esc(t.name)}</span>` : ""; };
+  if (sh.answers) {
+    if (!sh.answers.length) return `<p class="m0 muted">No phone answers for this one.</p>`;
+    const rows = sh.answers.map((r) => `<p class="m0"><button class="btn btn-sm${r.ok ? " btn-go" : ""}" data-act="tmark" data-pid="${esc(r.pid)}" data-ok="${r.ok ? "" : "1"}" type="button">${r.ok ? "✓ right" : "✗ wrong"}</button> <b>${esc(playerName(S, r.pid))}</b>${teamName(r.pid)}: ${esc(r.a)}</p>`).join("");
+    return `<div class="kicker">Phone answers · tap to flip right/wrong</div>${rows}
+      ${sh.awarded ? `<p class="m0"><span class="tag">points given</span></p>` : `<button class="btn btn-gold" data-act="taward" type="button">Give +1 to each team that got it</button>`}`;
+  }
+  const ids = sh.answered || [];
+  const texts = peek.qid === sh.qid ? peek.answers : {};
+  return `<div class="kicker">Phone answers · ${ids.length} in${ids.length ? "" : " (players answer under the question on their phones)"}</div>
+    ${ids.map((pid) => `<p class="m0"><b>${esc(playerName(S, pid))}</b>${teamName(pid)}${texts[pid] ? `: <span class="muted">${esc(texts[pid])}</span>` : ""}</p>`).join("")}`;
+}
+
 function renderTrivia() {
   const T = S.trivia || { questions: [], showing: null };
   const sh = T.showing;
@@ -255,7 +282,8 @@ function renderTrivia() {
           <button class="btn grow" data-act="thide">Hide</button>
           ${next ? `<button class="btn btn-go grow" data-act="tshow" data-qid="${next.id}">Next question →</button>` : ""}
         </div>
-        ${S.teams.length ? `<div class="kicker">Who got it? +1 to ${esc(cur ? cur.name : "a new Trivia event")}</div>
+        ${answersBlock(sh)}
+        ${S.teams.length ? `<div class="kicker">${sh.answers ? "Or by hand:" : "Who got it?"} +1 to ${esc(cur ? cur.name : "a new Trivia event")}</div>
         <div class="team-btns">${S.teams.map((t) => `<button class="btn btn-sm c-${esc(t.color)}" data-act="tpoint" data-tid="${t.id}"><span class="dot"></span>${esc(t.name)}${cur ? ` · ${Number(cur.scores[t.id]) || 0}` : ""}</button>`).join("")}</div>` : ""}
       </div>`
     : `<div class="card stack"><div class="kicker">Trivia</div><p class="m0">${T.questions.length ? "Tap <b>Show</b> on a question to put it on the TV. Start a Trivia event on the Score tab first so points land in it." : "Add your own questions or tap <b>+ Holiday pack</b> for 22 ready ones (holiday movies, songs and a few Madison ones)."}</p>
@@ -384,6 +412,11 @@ document.addEventListener("click", async (e) => {
   else if (act === "thide") op("triviaHide");
   else if (act === "ttimer") op("timer", { action: "start", seconds: 30 });
   else if (act === "tdel") { if (confirm("Delete this question?")) op("triviaRemove", { qid: b.dataset.qid }); }
+  else if (act === "tmark") op("triviaMark", { pid: b.dataset.pid, ok: !!b.dataset.ok });
+  else if (act === "taward") {
+    if (!S.current) await op("addEvent", { name: "Trivia", makeCurrent: true });
+    if (S.current) op("triviaAward", { eid: S.current });
+  }
   else if (act === "tpoint") {
     if (!S.current) await op("addEvent", { name: "Trivia", makeCurrent: true });
     if (S.current) op("points", { eid: S.current, tid, delta: 1 });
