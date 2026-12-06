@@ -20,6 +20,7 @@ function sameKey(a, b) {
 }
 
 const HISTORY = 40;
+const MAX_SCREENS = 150;
 
 export class Party extends DurableObject {
   constructor(ctx, env) {
@@ -28,6 +29,25 @@ export class Party extends DurableObject {
     this.ctx.blockConcurrencyWhile(async () => {
       this.state = (await this.ctx.storage.get("state")) || null;
     });
+    // Keep-alive pings from open screens are answered without waking the party.
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  // Push the current state to every open screen. Only runs when something changed.
+  broadcast() {
+    const msg = JSON.stringify({ t: "state", s: this.state, now: Date.now() });
+    for (const ws of this.ctx.getWebSockets()) {
+      try { ws.send(msg); } catch {}
+    }
+  }
+
+  // Screens only listen. Anything but the auto-answered "ping" gets hung up on.
+  async webSocketMessage(ws) {
+    try { ws.close(1008, "Screens only listen"); } catch {}
+  }
+
+  async webSocketClose(ws, code, reason) {
+    try { ws.close(code, reason); } catch {}
   }
 
   async fetch(request) {
@@ -45,6 +65,15 @@ export class Party extends DurableObject {
     }
 
     if (!this.state) return json({ error: "No such party" }, 404);
+
+    if (what === "live") {
+      if (request.headers.get("Upgrade") !== "websocket") return json({ error: "Expected a WebSocket" }, 426);
+      if (this.ctx.getWebSockets().length >= MAX_SCREENS) return json({ error: "Too many screens on this party." }, 429);
+      const pair = new WebSocketPair();
+      this.ctx.acceptWebSocket(pair[1]);
+      pair[1].send(JSON.stringify({ t: "state", s: this.state, now: Date.now() }));
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
 
     if (what === "vote" && request.method === "POST") return this.castVote(request);
     if (what === "knock" && request.method === "POST") return this.knock(request);
@@ -91,6 +120,7 @@ export class Party extends DurableObject {
       next.updated = Date.now();
       await this.ctx.storage.put({ state: next, history });
       this.state = next;
+      this.broadcast();
       return json({ ok: true, state: next });
     }
 
@@ -110,6 +140,7 @@ export class Party extends DurableObject {
     }
     await this.ctx.storage.put(put);
     this.state = next;
+    this.broadcast();
   }
 
   async body(request) {
@@ -176,6 +207,7 @@ export class Party extends DurableObject {
     const next = { ...s, vote: { ...s.vote, count }, rev: s.rev + 1, updated: Date.now() };
     await this.ctx.storage.put({ votes, state: next });
     this.state = next;
+    this.broadcast();
     return json({ ok: true, count });
   }
 }

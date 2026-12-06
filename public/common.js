@@ -19,34 +19,69 @@ export const fmtTime = (sec, up = false) => {
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 };
 
-// Poll the party. Calls onState(state) whenever it changes. Keeps going through hiccups.
-export function follow(id, onState, every = 1500) {
+// Follow the party live. One WebSocket per screen: the party pushes the new state only when
+// something changes, and a quiet party costs nothing while sockets sit open (the Durable Object
+// hibernates). If the socket drops, fetch the state once, then reconnect with backoff.
+export function follow(id, onState) {
   let rev = null;
   let stopped = false;
-  let fails = 0;
-  async function tick() {
-    if (stopped) return;
+  let ws = null;
+  let attempt = 0;
+  let lastHeard = Date.now();
+  let retry = null;
+  const take = (s) => {
+    if (!s) return;
+    if (rev !== null && s.rev < rev) return;
+    rev = s.rev;
+    onState(s);
+  };
+  const setClock = (srv, sent) => { if (srv) clock.offset = srv - (sent ? (sent + Date.now()) / 2 : Date.now()); };
+  async function fetchOnce() {
     try {
       const sent = Date.now();
-      const r = await fetch(`/api/p/${id}/state${rev === null ? "" : "?rev=" + rev}`, { cache: "no-store" });
-      const srv = Number(r.headers.get("x-now"));
-      if (srv) clock.offset = srv - (sent + Date.now()) / 2;
-      if (r.status === 200) {
-        const s = await r.json();
-        rev = s.rev;
-        onState(s);
-      } else if (r.status === 404) {
-        onState(null);
-      }
-      fails = 0;
-    } catch {
-      fails++;
-    }
-    setTimeout(tick, document.hidden ? 5000 : Math.min(every * (1 + fails), 10000));
+      const r = await fetch(`/api/p/${id}/state`, { cache: "no-store" });
+      setClock(Number(r.headers.get("x-now")), sent);
+      if (r.status === 200) take(await r.json());
+      else if (r.status === 404) { onState(null); stopped = true; }
+    } catch {}
   }
-  tick();
+  function open() {
+    if (stopped || ws) return;
+    const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/p/${id}/live`);
+    ws = sock;
+    sock.onopen = () => { attempt = 0; lastHeard = Date.now(); };
+    sock.onmessage = (ev) => {
+      lastHeard = Date.now();
+      if (ev.data === "pong") return;
+      let m;
+      try { m = JSON.parse(String(ev.data)); } catch { return; }
+      if (m.t === "state") { setClock(Number(m.now)); take(m.s); }
+    };
+    sock.onclose = async () => {
+      if (ws === sock) ws = null;
+      if (stopped) return;
+      await fetchOnce();
+      if (stopped) return;
+      clearTimeout(retry);
+      retry = setTimeout(open, Math.min(15000, 1000 * 2 ** attempt++) + Math.random() * 500);
+    };
+  }
+  open();
+  // Keep-alive: the party answers "ping" without waking up. A socket that went quiet
+  // (a phone that slept, dropped Wi-Fi) is replaced.
+  setInterval(() => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (Date.now() - lastHeard > 75000) { ws.close(); return; }
+    try { ws.send("ping"); } catch {}
+  }, 25000);
+  const wake = () => {
+    if (document.hidden || stopped) return;
+    if (!ws || ws.readyState >= WebSocket.CLOSING) { clearTimeout(retry); ws = null; attempt = 0; open(); }
+  };
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("online", wake);
   return {
-    stop: () => { stopped = true; },
+    stop: () => { stopped = true; if (ws) ws.close(); },
     bump: (s) => { if (s && (rev === null || s.rev > rev)) { rev = s.rev; onState(s); } },
   };
 }
